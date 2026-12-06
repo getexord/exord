@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities for Exord main and popup windows. Note: style-src 'unsafe-inline' is accepted for now because Tailwind and shadcn need it.",
+  "windows": ["main", "popup"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "updater:default",
+    "process:allow-restart"
+  ]
+}

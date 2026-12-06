@@ -1,0 +1,24 @@
+export type BackendProviderId =
+  | "openrouter"
+  | "openai"
+  | "gemini"
+  | "groq"
+  | "mistral"
+  | "deepseek"
+  | "together"
+  | "ollama"
+  | "lmstudio"
+  | "custom";
+
+export interface AppSettings {
+  provider: BackendProviderId;
+  custom_url: string;
+  model_id: string;
+  fallback_model_id: string | null;
+  theme: "system" | "light" | "dark";
+  language: "en" | "pl";
+  always_output_english?: boolean;
+  hide_mascot?: boolean;
+  shortcut?: string;
+  glass_surfaces?: boolean;
+}

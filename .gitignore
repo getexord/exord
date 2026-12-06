@@ -1,0 +1,33 @@
+# build output
+node_modules/
+target/
+dist/
+.vite/
+coverage/
+src-tauri/gen/
+
+# secrets and local config: never commit
+.env
+.env.*
+!.env.example
+.dev.vars
+*.key
+*.pem
+*.p12
+*.pfx
+*.minisign.key
+.wrangler/
+
+# private working files (keep them outside the repository)
+private/
+notes-private/
+
+# local SQLite databases and temporary test files
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.tmp
+*.log
+test-results/

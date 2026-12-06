@@ -1,0 +1,323 @@
+/* Exord design tokens. Single source of truth: no hex values in components.
+   Contrast ratios (WCAG 2.x) were computed and re-verified by script on 2026-10-28 (all values in the comments match).
+   Fonts are bundled locally. Added 2026-10-28: layout, warning, selection, kbd, disabled, overlay, secondary hover.
+   Added in pack v2 (2026-10-28): diff tokens (--diff-add-*, --diff-del-*) for the before/after view in the popup.
+   Diff rule: the add and del backgrounds have almost the same luminance, so color alone does NOT tell them apart
+   (also for color-blind users). Always add a +/- mark in a gutter and a strikethrough on removed text. */
+
+:root {
+  /* Fonts (bundle locally; names are proposals, swap freely but keep roles) */
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;           /* big headings only */
+  --font-sans:  "Instrument Sans", system-ui, "Segoe UI", sans-serif;      /* app UI */
+  --font-mono:  "JetBrains Mono", ui-monospace, "Cascadia Code", monospace; /* paths, kbd, code */
+  --font-brand: "Merriweather Sans", system-ui;
+
+  /* Radii by role */
+  --radius-popup: 16px;
+  --radius-card: 12px;
+  --radius-button: 10px;
+  --radius-input: 8px;
+  --radius-chip: 6px;
+  --radius-kbd: 5px;
+
+  /* Spacing scale */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+
+  /* Motion */
+  --dur-ui: 150ms;
+  --dur-mascot: 800ms;
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Mascot: Dozy (identical in both themes) */
+  --mascot-body: #F6D88C;
+  --mascot-shadow: #E3B965;
+  --mascot-pupils: #2F8F9D;
+  --mascot-outline: #28220B;
+  --mascot-glint: #FFEEAA;
+  --mascot-spark: #FFEEAA;
+
+  /* Layout */
+  --popup-min-width: 360px;
+  --target-min: 32px;          /* minimum interactive target height */
+  --focus-offset: 2px;
+  --z-popup: 1000;
+
+  /* Brand constants */
+  --butter: #F6D88C;          /* highlight, primary button fill */
+  --butter-press: #E3B965;    /* pressed / hover fill */
+  --gold-accent: #F5D076;     /* warm gold/amber accent palette */
+  --on-butter: #2B2118;       /* text on butter, 11.3:1 */
+  --on-butter-muted: #5A4630; /* secondary text on butter, 6.4:1 */
+  --butter-border-subtle: rgba(246, 216, 140, 0.45); /* 45% butter border for active cards */
+  --obsidian-surface: #1A1715; /* deep warm dark obsidian surface */
+  --obsidian-surface-card: #24201C; /* warm obsidian card surface */
+
+  /* Fixed monochrome flag palette (constant across themes to prevent inversion in dark mode) */
+  --flag-light: #F4EDE3;      /* warm cream for white flag regions */
+  --flag-dark: #594736;       /* warm dark brown for dark flag regions */
+
+  /* Theme preview cards */
+  --preview-cream-bg: #FBF6EC;
+  --preview-cream-surface: #FFFDF8;
+  --preview-cream-border: #E4D8C4;
+  --preview-cream-line: #948265;
+  --preview-dark-bg: #1E1712;
+  --preview-dark-surface: #261E17;
+  --preview-dark-border: #382D24;
+  --preview-dark-line: #85735C;
+}
+
+/* ---------- LIGHT (cream) ---------- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #FBF6EC;
+  --surface: #FFFDF8;
+  --surface-2: #F4EDE3;
+  --surface-3: #E8DFC9;
+  --border: #E4D8C4;            /* decorative dividers */
+  --border-strong: #948265;     /* input and control boundaries, 3.5:1 on bg */
+
+  --text: #2B2118;              /* 14.6:1 on bg */
+  --text-muted: #6B5A48;        /* 6.1:1 on bg, 5.7:1 on surface-2 */
+
+  --link-on-light: #1E6B77;     /* teal text, 5.7:1 on bg */
+  --link: var(--link-on-light);
+  --teal: #2F8F9D;              /* non-text accents only (3.5:1 on bg) */
+  --ring: #8F6B2A;              /* focus ring in brand brown, 4.5:1 on bg */
+
+  --btn-primary-bg: var(--butter);
+  --btn-primary-fg: var(--on-butter);
+  --btn-primary-border: #8F6B2A; /* 4.5:1 on bg: the button boundary is visible on cream */
+  --btn-secondary-border: #1E6B77;
+  --btn-secondary-fg: #1E6B77;
+
+  --danger: #A63A2B;            /* 6.0:1 */
+  --success: #3F6B3A;           /* 5.8:1 */
+  --brass: #C9A66B;             /* decoration only */
+
+  --warning: #8A5A00;           /* 5.5:1 on bg, 5.1:1 on surface-2 */
+  --warning-bg: #FDF4E7;        /* chip & notice bg; --warning text on it is 5.5:1 */
+  --warning-border: #E8D2B0;    /* chip boundary, visible container on cream */
+  --selection-bg: #F6D88C;      /* text selection, 11.3:1 with --text */
+  --kbd-bg: #EFE6D6;            /* kbd hints; muted text on it 5.3:1 */
+  --kbd-border: var(--border-strong);
+  --btn-secondary-hover-bg: rgba(30, 107, 119, 0.08);
+  --disabled-fg: #9A8B78;       /* disabled text: exempt from contrast, never carries meaning alone */
+  --disabled-bg: #EDE5D8;
+  --overlay: rgba(43, 33, 24, 0.40);
+  --diff-add-bg: #E4F1DA;       /* added text; --diff-add-fg on it 6.9:1 */
+  --diff-add-fg: #2D5A28;
+  --diff-del-bg: #F8E0D8;       /* removed text; --diff-del-fg on it 6.5:1; always strikethrough + "-" mark */
+  --diff-del-fg: #8E2D1F;
+
+  --shadow-popup: 0 8px 28px rgba(60, 40, 15, 0.16), 0 1px 0 rgba(60, 40, 15, 0.06);
+  --shadow-rare: 0 2px 8px rgba(60, 40, 15, 0.10);
+
+  /* Settings surfaces & tactile controls (added 2026-11-21).
+     Warm-themed equivalents of the cool obsidian palette requested in the
+     settings redesign brief — kept on-palette with Exord's warm brown/cream. */
+  --card-surface: var(--surface);            /* grouped card, elevated vs --bg */
+  --card-surface-hover: #FCF7EE;             /* subtle row/card hover */
+  --card-surface-recess: #F6EFDF;            /* inset inputs / model rows */
+  --hairline: rgba(43, 33, 24, 0.06);        /* 1px row separators inside a group */
+  --card-border: rgba(43, 33, 24, 0.10);     /* grouped card outer hairline */
+  --card-border-strong: rgba(43, 33, 24, 0.16);
+  --eyebrow: #8A7A66;                         /* uppercase tracked section labels */
+  --switch-track-off: #D8CBB2;
+  --switch-track-on: var(--butter);
+  --switch-thumb-off: #FBF6EC;
+  --switch-thumb-on: var(--on-butter);
+  --input-focus-ring: rgba(143, 107, 42, 0.45);
+  --seg-active-bg: var(--surface-2);
+  --seg-active-fg: var(--text);
+  --seg-inactive-fg: var(--text-muted);
+  --nav-active-bg: var(--surface-2);
+  --nav-hover-bg: rgba(43, 33, 24, 0.04);
+  --status-dot-active: var(--success);
+  --status-dot-warning: var(--warning);
+  --subpanel-surface: rgba(43, 33, 24, 0.03);
+  --subpanel-border: rgba(43, 33, 24, 0.06);
+  --provider-active-border: rgba(245, 208, 118, 0.45);
+  --keycap-surface: #F6EFDF;
+  --keycap-border: rgba(43, 33, 24, 0.10);
+  --keycap-trigger-text: #8F6B2A;
+  --keycap-text: #2B2118;
+  --keycap-active-border: rgba(245, 208, 118, 0.55);
+  /* Liquid Glass (Settings only, explicit override): tinted fill + specular rim */
+  --glass-fill: rgba(255, 255, 255, 0.28);
+  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.32), inset 0 -1.5px 2px rgba(255, 255, 255, 0.10), inset 0 0 12px rgba(255, 255, 255, 0.05), 0 10px 28px rgba(60, 40, 15, 0.16);
+  --popover-glass-bg: rgba(253, 249, 241, 0.96);
+}
+
+/* ---------- DARK (warm brown, not black) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1E1712;
+    --surface: #261E17;
+    --surface-2: #2B2118;
+    --surface-3: #382D24;
+    --border: #382D24;
+    --border-strong: #85735C;    /* 3.9:1 on bg, 3.1:1 on surface-2 */
+
+    --text: #F3EADB;             /* 14.9:1 */
+    --text-muted: #B8A892;       /* 7.7:1 */
+
+    --link-on-dark: #6CC3CF;     /* teal text, 8.8:1 on bg */
+    --link: var(--link-on-dark);
+    --teal: #2F8F9D;
+    --ring: #F6D88C;
+
+    --btn-primary-bg: var(--butter);       /* butter pops on dark: 12.8:1 vs bg */
+    --btn-primary-fg: var(--on-butter);
+    --btn-primary-border: transparent;
+    --btn-secondary-border: #6CC3CF;
+    --btn-secondary-fg: #6CC3CF;
+
+    --danger: #F08A78;
+    --success: #8FC48A;
+    --brass: #C9A66B;
+
+    --warning: #E8B65A;           /* 9.6:1 on bg, 7.7:1 on surface-2 */
+    --warning-bg: #2E2314;        /* chip & notice bg; --warning text on it is 8.3:1 */
+    --warning-border: #5E4622;    /* chip boundary on dark */
+    --selection-bg: #5A4A2A;      /* text selection, 7.2:1 with --text */
+    --kbd-bg: #2D251D;            /* kbd hints; muted text on it 6.5:1 */
+    --kbd-border: var(--border-strong);
+    --btn-secondary-hover-bg: rgba(108, 195, 207, 0.12);
+    --disabled-fg: #7A6B58;
+    --disabled-bg: #2A231B;
+    --overlay: rgba(0, 0, 0, 0.55);
+    --diff-add-bg: #2A3524;       /* added text; --diff-add-fg on it 7.7:1 */
+    --diff-add-fg: #A8D49E;
+    --diff-del-bg: #3D2520;       /* removed text; --diff-del-fg on it 7.4:1; always strikethrough + "-" mark */
+    --diff-del-fg: #F4A898;
+
+    --shadow-popup: 0 10px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(246, 216, 140, 0.06);
+    --shadow-rare: 0 2px 10px rgba(0, 0, 0, 0.4);
+
+    /* Settings surfaces & tactile controls (added 2026-11-21) */
+    --card-surface: var(--surface);
+    --card-surface-hover: #2B2218;
+    --card-surface-recess: #221B14;
+    --hairline: rgba(243, 234, 219, 0.06);
+    --card-border: rgba(243, 234, 219, 0.08);
+    --card-border-strong: rgba(243, 234, 219, 0.14);
+    --eyebrow: #9C8B73;
+    --switch-track-off: #3A2F25;
+    --switch-track-on: var(--butter);
+    --switch-thumb-off: #6B5A48;
+    --switch-thumb-on: var(--on-butter);
+    --input-focus-ring: rgba(246, 216, 140, 0.45);
+    --seg-active-bg: #2B2118;
+    --seg-active-fg: var(--text);
+    --seg-inactive-fg: var(--text-muted);
+    --nav-active-bg: var(--surface-2);
+    --nav-hover-bg: rgba(243, 234, 219, 0.04);
+    --status-dot-active: var(--success);
+    --status-dot-warning: var(--warning);
+    --subpanel-surface: rgba(255, 255, 255, 0.03);
+    --subpanel-border: rgba(255, 255, 255, 0.05);
+    --provider-active-border: rgba(245, 208, 118, 0.45);
+    --keycap-surface: #262320;
+    --keycap-border: rgba(255, 255, 255, 0.08);
+    --keycap-trigger-text: #F5D076;
+    --keycap-text: #E7E5E4;
+    --keycap-active-border: rgba(245, 208, 118, 0.55);
+    /* Liquid Glass (Settings only, explicit override): tinted fill + specular rim */
+    --glass-fill: rgba(255, 255, 255, 0.04);
+    --glass-border: rgba(255, 255, 255, 0.18);
+    --glass-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.32), inset 0 -1.5px 2px rgba(255, 255, 255, 0.10), inset 0 0 12px rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.45);
+    --popover-glass-bg: rgba(24, 21, 18, 0.94);
+  }
+}
+
+:root[data-theme="dark"],
+:root.dark {
+  color-scheme: dark;
+  --bg: #1E1712;
+  --surface: #261E17;
+  --surface-2: #2B2118;
+  --surface-3: #382D24;
+  --border: #382D24;
+  --border-strong: #85735C;
+  --text: #F3EADB;
+  --text-muted: #B8A892;
+  --link-on-dark: #6CC3CF;
+  --link: var(--link-on-dark);
+  --teal: #2F8F9D;
+  --ring: #F6D88C;
+  --btn-primary-bg: var(--butter);
+  --btn-primary-fg: var(--on-butter);
+  --btn-primary-border: transparent;
+  --btn-secondary-border: #6CC3CF;
+  --btn-secondary-fg: #6CC3CF;
+  --danger: #F08A78;
+  --success: #8FC48A;
+  --brass: #C9A66B;
+
+  --warning: #E8B65A;           /* 9.6:1 on bg, 7.7:1 on surface-2 */
+  --warning-bg: #2E2314;        /* chip & notice bg; --warning text on it is 8.3:1 */
+  --warning-border: #5E4622;    /* chip boundary on dark */
+  --selection-bg: #5A4A2A;      /* text selection, 7.2:1 with --text */
+  --kbd-bg: #2D251D;            /* kbd hints; muted text on it 6.5:1 */
+  --kbd-border: var(--border-strong);
+  --btn-secondary-hover-bg: rgba(108, 195, 207, 0.12);
+  --disabled-fg: #7A6B58;
+  --disabled-bg: #2A231B;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --diff-add-bg: #2A3524;       /* added text; --diff-add-fg on it 7.7:1 */
+  --diff-add-fg: #A8D49E;
+  --diff-del-bg: #3D2520;       /* removed text; --diff-del-fg on it 7.4:1; always strikethrough + "-" mark */
+  --diff-del-fg: #F4A898;
+  --shadow-popup: 0 10px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(246, 216, 140, 0.06);
+  --shadow-rare: 0 2px 10px rgba(0, 0, 0, 0.4);
+
+  /* Settings surfaces & tactile controls (added 2026-11-21) */
+  --card-surface: var(--surface);
+  --card-surface-hover: #2B2218;
+  --card-surface-recess: #221B14;
+  --hairline: rgba(243, 234, 219, 0.06);
+  --card-border: rgba(243, 234, 219, 0.08);
+  --card-border-strong: rgba(243, 234, 219, 0.14);
+  --eyebrow: #9C8B73;
+  --switch-track-off: #3A2F25;
+  --switch-track-on: var(--butter);
+  --switch-thumb-off: #6B5A48;
+  --switch-thumb-on: var(--on-butter);
+  --input-focus-ring: rgba(246, 216, 140, 0.45);
+  --seg-active-bg: #2B2118;
+  --seg-active-fg: var(--text);
+  --seg-inactive-fg: var(--text-muted);
+  --nav-active-bg: var(--surface-2);
+  --nav-hover-bg: rgba(243, 234, 219, 0.04);
+  --status-dot-active: var(--success);
+  --status-dot-warning: var(--warning);
+  --subpanel-surface: rgba(255, 255, 255, 0.03);
+  --subpanel-border: rgba(255, 255, 255, 0.05);
+  --provider-active-border: rgba(245, 208, 118, 0.45);
+  --keycap-surface: #262320;
+  --keycap-border: rgba(255, 255, 255, 0.08);
+  --keycap-trigger-text: #F5D076;
+  --keycap-text: #E7E5E4;
+  --keycap-active-border: rgba(245, 208, 118, 0.55);
+  /* Liquid Glass (Settings only, explicit override): tinted fill + specular rim */
+  --glass-fill: rgba(255, 255, 255, 0.04);
+  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.32), inset 0 -1.5px 2px rgba(255, 255, 255, 0.10), inset 0 0 12px rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --popover-glass-bg: rgba(24, 21, 18, 0.94);
+}
+
+::selection { background: var(--selection-bg); color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-ui: 0ms; --dur-mascot: 0ms; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

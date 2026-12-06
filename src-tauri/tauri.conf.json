@@ -1,0 +1,79 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Exord",
+  "version": "0.1.0",
+  "identifier": "xyz.getexord.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self';"
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "Exord",
+        "width": 860,
+        "height": 600,
+        "minWidth": 820,
+        "minHeight": 560,
+        "center": true,
+        "maximized": false,
+        "resizable": true,
+        "decorations": true,
+        "fullscreen": false,
+        "devtools": false
+      },
+      {
+        "label": "popup",
+        "title": "Exord",
+        "url": "index.html#popup",
+        "width": 412,
+        "height": 500,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "shadow": false,
+        "devtools": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBBRjFCMDE0NENDRDIzOUIKUldTYkk4MU1GTER4Q29SelZUL0tDOHdIQ05TeFg0MkJsd2lGcFJmcElCU3J3aFRpWjBOUDB4dUwK",
+      "endpoints": [
+        "https://github.com/getexord/exord/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

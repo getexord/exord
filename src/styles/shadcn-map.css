@@ -1,0 +1,40 @@
+/* Maps shadcn/ui CSS variables to Exord tokens, so no component keeps the default look.
+   Load AFTER tokens.css. Never put hex values here. Tailwind: reference these as hsl-less
+   CSS variables (e.g. bg-[var(--background)]) or extend theme colors with var(--...). */
+:root {
+  --background: var(--bg);
+  --foreground: var(--text);
+
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+
+  --primary: var(--btn-primary-bg);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--text);
+
+  --destructive: var(--danger);
+  --destructive-foreground: var(--surface);
+
+  /* --border and --ring already exist in tokens.css under the same names (shadcn uses them as-is).
+     --border stays for decorative dividers only. */
+  --input: var(--border-strong);      /* control boundaries (3:1) */
+
+  --radius: var(--radius-button);     /* default; override per component with the role radius */
+  --radius-sm: var(--radius-chip);
+  --radius-md: var(--radius-input);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-popup);
+
+  --font-sans-app: var(--font-sans);
+}
+/* Notes:
+   - shadcn "primary" is butter with dark text; in light theme add border: 1px solid var(--btn-primary-border) in the Button component.
+   - Secondary outline buttons use --btn-secondary-border / --btn-secondary-fg, hover background --btn-secondary-hover-bg.
+   - Do not use shadcn's default radius for everything: popup = --radius-popup, button = --radius-button, input = --radius-input, chip = --radius-chip, kbd = --radius-kbd. */

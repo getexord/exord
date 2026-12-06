@@ -1,0 +1,859 @@
+use crate::keyring::KeyStatus;
+use crate::provider::error::ProviderError;
+use crate::provider::parser::extract_and_parse_json;
+use crate::provider::types::{
+    ChatCompletionRequest, ChatCompletionResponse, ChatMessage, SharpenResponse,
+};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
+
+static KEY_COOLDOWNS: OnceLock<Mutex<HashMap<(u64, String), Instant>>> = OnceLock::new();
+
+fn get_cooldown_map() -> &'static Mutex<HashMap<(u64, String), Instant>> {
+    KEY_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn hash_secret_key(secret: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    secret.trim().hash(&mut hasher);
+    hasher.finish()
+}
+
+pub fn record_key_cooldown_for_model(secret: &str, model: &str, duration: Duration) {
+    let h = hash_secret_key(secret);
+    let until = Instant::now() + duration;
+    if let Ok(mut map) = get_cooldown_map().lock() {
+        map.insert((h, model.trim().to_string()), until);
+    }
+}
+
+pub fn record_key_cooldown(secret: &str, duration: Duration) {
+    record_key_cooldown_for_model(secret, "", duration);
+}
+
+pub fn is_key_on_cooldown_for_model(secret: &str, model: &str) -> bool {
+    let h = hash_secret_key(secret);
+    let now = Instant::now();
+    if let Ok(mut map) = get_cooldown_map().lock() {
+        for key in [(h, model.trim().to_string()), (h, String::new())] {
+            if let Some(&until) = map.get(&key) {
+                if now < until {
+                    return true;
+                }
+                map.remove(&key);
+            }
+        }
+    }
+    false
+}
+
+pub fn is_key_on_cooldown(secret: &str) -> bool {
+    is_key_on_cooldown_for_model(secret, "")
+}
+
+pub fn clear_key_cooldown(secret: &str) {
+    let h = hash_secret_key(secret);
+    if let Ok(mut map) = get_cooldown_map().lock() {
+        map.retain(|(k_hash, _), _| *k_hash != h);
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PoolKey {
+    pub id: Option<String>,
+    pub secret: Zeroizing<String>,
+}
+
+impl PoolKey {
+    pub fn new(id: Option<String>, secret: Zeroizing<String>) -> Self {
+        Self { id, secret }
+    }
+}
+
+impl From<&str> for PoolKey {
+    fn from(s: &str) -> Self {
+        Self {
+            id: None,
+            secret: Zeroizing::new(s.to_string()),
+        }
+    }
+}
+
+impl From<String> for PoolKey {
+    fn from(s: String) -> Self {
+        Self {
+            id: None,
+            secret: Zeroizing::new(s),
+        }
+    }
+}
+
+impl From<&String> for PoolKey {
+    fn from(s: &String) -> Self {
+        Self {
+            id: None,
+            secret: Zeroizing::new(s.clone()),
+        }
+    }
+}
+
+impl From<Zeroizing<String>> for PoolKey {
+    fn from(s: Zeroizing<String>) -> Self {
+        Self { id: None, secret: s }
+    }
+}
+
+impl From<&Zeroizing<String>> for PoolKey {
+    fn from(s: &Zeroizing<String>) -> Self {
+        Self {
+            id: None,
+            secret: s.clone(),
+        }
+    }
+}
+
+enum AttemptError {
+    RateLimited(Duration),
+    Unauthorized { status: u16, message: String },
+    Other(ProviderError),
+}
+
+#[derive(Debug, Clone)]
+pub struct FailoverProviderTarget {
+    pub provider_id: String,
+    pub base_url: String,
+    pub primary_model: String,
+    pub fallback_model: Option<String>,
+    pub keys: Vec<PoolKey>,
+}
+
+fn should_failover_single_key_model(err: &ProviderError) -> bool {
+    matches!(
+        err,
+        ProviderError::RateLimited
+            | ProviderError::Unauthorized(_)
+            | ProviderError::Timeout
+            | ProviderError::Network(_)
+    ) || matches!(err, ProviderError::HttpError { status, .. } if (500..=599).contains(status))
+}
+
+fn parse_retry_after(headers: &HeaderMap) -> Duration {
+    const DEFAULT_COOLDOWN_SECS: u64 = 60;
+    const MAX_COOLDOWN_SECS: u64 = 300;
+
+    if let Some(val) = headers.get("retry-after").and_then(|h| h.to_str().ok()) {
+        if let Ok(secs) = val.trim().parse::<u64>() {
+            return Duration::from_secs(secs.clamp(1, MAX_COOLDOWN_SECS));
+        }
+    }
+    Duration::from_secs(DEFAULT_COOLDOWN_SECS)
+}
+
+fn extract_bounded_error_message(status: u16, body: &str) -> String {
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(body) {
+        if let Some(msg) = json
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .or_else(|| json.get("message").and_then(|m| m.as_str()))
+        {
+            let trimmed = msg.trim();
+            if !trimmed.is_empty() {
+                let capped: String = trimmed.chars().take(240).collect();
+                return format!("HTTP {status}: {capped}");
+            }
+        }
+    }
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        format!("Provider returned HTTP status {status}")
+    } else {
+        let capped: String = trimmed.chars().take(240).collect();
+        format!("HTTP {status}: {capped}")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ProviderConfig {
+    pub base_url: String,
+    pub primary_model: String,
+    pub fallback_model: Option<String>,
+    pub timeout: Duration,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        Self {
+            base_url: "https://openrouter.ai/api/v1".to_string(),
+            primary_model: "anthropic/claude-sonnet-5.5".to_string(),
+            fallback_model: None,
+            timeout: Duration::from_secs(30),
+        }
+    }
+}
+
+pub struct ProviderClient {
+    config: ProviderConfig,
+    http_client: reqwest::Client,
+}
+
+impl ProviderClient {
+    pub fn new(config: ProviderConfig) -> Result<Self, ProviderError> {
+        let http_client = reqwest::Client::builder()
+            .timeout(config.timeout)
+            .build()
+            .map_err(|e| ProviderError::Network(format!("Failed to build HTTP client: {e}")))?;
+
+        Ok(Self {
+            config,
+            http_client,
+        })
+    }
+
+    async fn execute_single_attempt(
+        &self,
+        model: &str,
+        messages: &[ChatMessage],
+        api_key: &str,
+        timeout: Duration,
+    ) -> Result<String, AttemptError> {
+        let endpoint = format!("{}/chat/completions", self.config.base_url.trim_end_matches('/'));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let auth_header = Zeroizing::new(format!("Bearer {}", api_key.trim()));
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_str(&auth_header).map_err(|_| {
+                AttemptError::Other(ProviderError::KeyringError(
+                    "Invalid characters in API key".into(),
+                ))
+            })?,
+        );
+        headers.insert(
+            "HTTP-Referer",
+            HeaderValue::from_static("https://getexord.xyz"),
+        );
+        headers.insert("X-Title", HeaderValue::from_static("Exord"));
+
+        let payload = ChatCompletionRequest {
+            model: model.to_string(),
+            messages: messages.to_vec(),
+            temperature: Some(0.2),
+        };
+
+        let res = match self
+            .http_client
+            .post(&endpoint)
+            .timeout(timeout)
+            .headers(headers)
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                if e.is_timeout() {
+                    return Err(AttemptError::Other(ProviderError::Timeout));
+                }
+                return Err(AttemptError::Other(ProviderError::Network(e.to_string())));
+            }
+        };
+
+        let status = res.status().as_u16();
+        if status == 429 {
+            let cooldown = parse_retry_after(res.headers());
+            return Err(AttemptError::RateLimited(cooldown));
+        }
+
+        if status == 401 || status == 403 {
+            let body = res.text().await.unwrap_or_default();
+            return Err(AttemptError::Unauthorized {
+                status,
+                message: extract_bounded_error_message(status, &body),
+            });
+        }
+
+        if !(200..300).contains(&status) {
+            let body = res.text().await.unwrap_or_default();
+            return Err(AttemptError::Other(ProviderError::HttpError {
+                status,
+                message: extract_bounded_error_message(status, &body),
+            }));
+        }
+
+        let completion: ChatCompletionResponse = res.json().await.map_err(|e| {
+            AttemptError::Other(ProviderError::Network(format!(
+                "Failed to parse response body: {e}"
+            )))
+        })?;
+
+        let choice = completion
+            .choices
+            .into_iter()
+            .next()
+            .ok_or(AttemptError::Other(ProviderError::EmptyResponse))?;
+
+        if let Some(text) = choice.message.extract_text() {
+            Ok(text)
+        } else if let Some(refusal) = choice.message.refusal {
+            Err(AttemptError::Other(ProviderError::HttpError {
+                status: 400,
+                message: refusal,
+            }))
+        } else {
+            Err(AttemptError::Other(ProviderError::EmptyResponse))
+        }
+    }
+
+    /// Internal single-key request execution with 429 retry (used by `complete_prompt` / `complete_text`).
+    async fn execute_chat_request(
+        &self,
+        model: &str,
+        messages: Vec<ChatMessage>,
+        api_key: &str,
+    ) -> Result<String, ProviderError> {
+        let mut res = self
+            .execute_single_attempt(model, &messages, api_key, self.config.timeout)
+            .await;
+
+        if let Err(AttemptError::RateLimited(_)) = res {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+            res = self
+                .execute_single_attempt(model, &messages, api_key, self.config.timeout)
+                .await;
+        }
+
+        match res {
+            Ok(text) => Ok(text),
+            Err(AttemptError::RateLimited(_)) => Err(ProviderError::RateLimited),
+            Err(AttemptError::Unauthorized { message, .. }) => {
+                Err(ProviderError::Unauthorized(message))
+            }
+            Err(AttemptError::Other(err)) => Err(err),
+        }
+    }
+
+    /// Sends a request with failover to fallback model on 429, 401/403, timeout, or 5xx, plus JSON parse retry
+    pub async fn complete_prompt(
+        &self,
+        messages: Vec<ChatMessage>,
+        api_key: &str,
+    ) -> Result<SharpenResponse, ProviderError> {
+        if api_key.trim().is_empty() {
+            return Err(ProviderError::MissingApiKey);
+        }
+
+        let primary_result = self
+            .execute_chat_request(&self.config.primary_model, messages.clone(), api_key)
+            .await;
+
+        let content = match primary_result {
+            Ok(content) => content,
+            Err(err) if should_failover_single_key_model(&err) => {
+                if let Some(ref fallback) = self.config.fallback_model {
+                    let fb = fallback.trim();
+                    if !fb.is_empty() && fb != self.config.primary_model.trim() {
+                        self.execute_chat_request(fb, messages.clone(), api_key)
+                            .await
+                            .map_err(|e| ProviderError::FallbackFailed(e.to_string()))?
+                    } else {
+                        return Err(err);
+                    }
+                } else {
+                    return Err(err);
+                }
+            }
+            Err(other) => return Err(other),
+        };
+
+        match extract_and_parse_json(&content) {
+            Ok(parsed) => Ok(parsed),
+            Err(ProviderError::JsonParseError(_)) => {
+                let mut retry_messages = messages;
+                retry_messages.push(ChatMessage {
+                    role: "assistant".to_string(),
+                    content,
+                });
+                retry_messages.push(ChatMessage {
+                    role: "user".to_string(),
+                    content: "Your previous response was not valid JSON. Return ONLY the single JSON object matching the schema with no surrounding text or markdown formatting.".to_string(),
+                });
+
+                let retry_content = self
+                    .execute_chat_request(&self.config.primary_model, retry_messages, api_key)
+                    .await?;
+
+                extract_and_parse_json(&retry_content)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn persist_key_status(key: &PoolKey, status: KeyStatus) {
+        if let Some(ref id) = key.id {
+            let id_owned = id.clone();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn_blocking(move || {
+                    let _ = crate::keyring::update_key_status(&id_owned, status);
+                });
+            }
+        }
+    }
+
+    async fn try_model_on_key_with_json_retry(
+        &self,
+        model: &str,
+        messages: &[ChatMessage],
+        key: &PoolKey,
+        deadline: Instant,
+    ) -> Result<SharpenResponse, AttemptError> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(AttemptError::Other(ProviderError::Timeout));
+        }
+        let content = self
+            .execute_single_attempt(
+                model,
+                messages,
+                &key.secret,
+                remaining.min(self.config.timeout),
+            )
+            .await?;
+
+        match extract_and_parse_json(&content) {
+            Ok(parsed) => Ok(parsed),
+            Err(ProviderError::JsonParseError(_)) => {
+                let remaining_retry = deadline.saturating_duration_since(Instant::now());
+                if remaining_retry.is_zero() {
+                    return Err(AttemptError::Other(ProviderError::Timeout));
+                }
+                let mut retry_messages = messages.to_vec();
+                retry_messages.push(ChatMessage {
+                    role: "assistant".to_string(),
+                    content,
+                });
+                retry_messages.push(ChatMessage {
+                    role: "user".to_string(),
+                    content: "Your previous response was not valid JSON. Return ONLY the single JSON object matching the schema with no surrounding text or markdown formatting.".to_string(),
+                });
+                let retry_content = self
+                    .execute_single_attempt(
+                        model,
+                        &retry_messages,
+                        &key.secret,
+                        remaining_retry.min(self.config.timeout),
+                    )
+                    .await?;
+                extract_and_parse_json(&retry_content).map_err(AttemptError::Other)
+            }
+            Err(err) => Err(AttemptError::Other(err)),
+        }
+    }
+
+    async fn run_pool_core<T, F, Fut>(
+        &self,
+        keys: &[PoolKey],
+        mut attempt_fn: F,
+    ) -> Result<T, ProviderError>
+    where
+        F: FnMut(String, PoolKey, Instant) -> Fut,
+        Fut: std::future::Future<Output = Result<T, AttemptError>>,
+    {
+        let active_keys: Vec<PoolKey> = keys
+            .iter()
+            .filter(|k| !k.secret.trim().is_empty())
+            .cloned()
+            .collect();
+        if active_keys.is_empty() {
+            return Err(ProviderError::MissingApiKey);
+        }
+
+        let distinct_fallback = self
+            .config
+            .fallback_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|f| !f.is_empty() && *f != self.config.primary_model.trim())
+            .map(str::to_string);
+
+        let budget_multiplier = if distinct_fallback.is_some() { 2 } else { 1 };
+        let pool_deadline = Instant::now()
+            + self
+                .config
+                .timeout
+                .saturating_mul((active_keys.len() as u32 * budget_multiplier).clamp(2, 4))
+                .max(Duration::from_millis(200));
+        let mut unauthorized_401_indices: HashSet<usize> = HashSet::new();
+        let mut last_error: Option<ProviderError> = None;
+
+        // Pass 1: primary model across all non-cooled-down keys, rotating immediately on 429/401/403/timeout/5xx.
+        for (idx, key) in active_keys.iter().enumerate() {
+            if is_key_on_cooldown_for_model(&key.secret, &self.config.primary_model) {
+                last_error.get_or_insert(ProviderError::RateLimited);
+                continue;
+            }
+            if Instant::now() >= pool_deadline {
+                for &u_idx in &unauthorized_401_indices {
+                    Self::persist_key_status(&active_keys[u_idx], KeyStatus::Invalid);
+                }
+                return Err(ProviderError::Timeout);
+            }
+
+            match attempt_fn(self.config.primary_model.clone(), key.clone(), pool_deadline).await {
+                Ok(res) => {
+                    for &u_idx in &unauthorized_401_indices {
+                        Self::persist_key_status(&active_keys[u_idx], KeyStatus::Invalid);
+                    }
+                    return Ok(res);
+                }
+                Err(AttemptError::Unauthorized { status, message }) => {
+                    if status == 401 {
+                        unauthorized_401_indices.insert(idx);
+                    }
+                    last_error = Some(ProviderError::Unauthorized(message));
+                }
+                Err(AttemptError::RateLimited(cooldown)) => {
+                    record_key_cooldown_for_model(&key.secret, &self.config.primary_model, cooldown);
+                    Self::persist_key_status(key, KeyStatus::RateLimited);
+                    last_error = Some(ProviderError::RateLimited);
+                }
+                Err(AttemptError::Other(err)) => {
+                    last_error = Some(err);
+                }
+            }
+        }
+
+        // Pass 2: fallback model (if configured and distinct).
+        // Prefer keys that did not return 401 in Pass 1 first; fall back to 401 keys only if none remain/succeed.
+        if let Some(ref fallback) = distinct_fallback {
+            let candidate_order: Vec<usize> = (0..active_keys.len())
+                .filter(|idx| !unauthorized_401_indices.contains(idx))
+                .chain(
+                    (0..active_keys.len())
+                        .filter(|idx| unauthorized_401_indices.contains(idx)),
+                )
+                .collect();
+
+            for idx in candidate_order {
+                let key = &active_keys[idx];
+                if is_key_on_cooldown_for_model(&key.secret, fallback) {
+                    last_error.get_or_insert(ProviderError::RateLimited);
+                    continue;
+                }
+                if Instant::now() >= pool_deadline {
+                    for &u_idx in &unauthorized_401_indices {
+                        Self::persist_key_status(&active_keys[u_idx], KeyStatus::Invalid);
+                    }
+                    return Err(ProviderError::Timeout);
+                }
+
+                match attempt_fn(fallback.clone(), key.clone(), pool_deadline).await {
+                    Ok(res) => {
+                        for &u_idx in &unauthorized_401_indices {
+                            if u_idx != idx {
+                                Self::persist_key_status(&active_keys[u_idx], KeyStatus::Invalid);
+                            }
+                        }
+                        return Ok(res);
+                    }
+                    Err(AttemptError::Unauthorized { status, message }) => {
+                        if status == 401 {
+                            unauthorized_401_indices.insert(idx);
+                        }
+                        last_error = Some(ProviderError::Unauthorized(message));
+                    }
+                    Err(AttemptError::RateLimited(cooldown)) => {
+                        record_key_cooldown_for_model(&key.secret, fallback, cooldown);
+                        Self::persist_key_status(key, KeyStatus::RateLimited);
+                        last_error = Some(ProviderError::RateLimited);
+                    }
+                    Err(AttemptError::Other(err)) => {
+                        last_error = Some(err);
+                    }
+                }
+            }
+        }
+
+        for &u_idx in &unauthorized_401_indices {
+            Self::persist_key_status(&active_keys[u_idx], KeyStatus::Invalid);
+        }
+
+        Err(last_error.unwrap_or(ProviderError::RateLimited))
+    }
+
+    pub async fn complete_prompt_with_managed_pool(
+        &self,
+        messages: Vec<ChatMessage>,
+        keys: &[PoolKey],
+    ) -> Result<SharpenResponse, ProviderError> {
+        self.run_pool_core(keys, |model, key, deadline| {
+            let msgs = &messages;
+            async move {
+                self.try_model_on_key_with_json_retry(&model, msgs, &key, deadline)
+                    .await
+            }
+        })
+        .await
+    }
+
+    /// Sends a request with multi-key rotation on 429 rate limit or quota exhaustion,
+    /// followed by fallback model rotation if all keys in the pool are exhausted.
+    pub async fn complete_prompt_with_pool<S>(
+        &self,
+        messages: Vec<ChatMessage>,
+        keys: &[S],
+    ) -> Result<SharpenResponse, ProviderError>
+    where
+        for<'a> &'a S: Into<PoolKey>,
+    {
+        let pool_keys: Vec<PoolKey> = keys.iter().map(|k| k.into()).collect();
+        self.complete_prompt_with_managed_pool(messages, &pool_keys)
+            .await
+    }
+
+    /// Sends a request and returns the raw text content without JSON parsing
+    pub async fn complete_text(
+        &self,
+        messages: Vec<ChatMessage>,
+        api_key: &str,
+    ) -> Result<String, ProviderError> {
+        if api_key.trim().is_empty() {
+            return Err(ProviderError::MissingApiKey);
+        }
+
+        let primary_result = self
+            .execute_chat_request(&self.config.primary_model, messages.clone(), api_key)
+            .await;
+
+        match primary_result {
+            Ok(content) => Ok(content),
+            Err(ProviderError::RateLimited) => {
+                if let Some(ref fallback) = self.config.fallback_model {
+                    if fallback != &self.config.primary_model {
+                        self.execute_chat_request(fallback, messages, api_key).await
+                    } else {
+                        Err(ProviderError::RateLimited)
+                    }
+                } else {
+                    Err(ProviderError::RateLimited)
+                }
+            }
+            Err(other) => Err(other),
+        }
+    }
+
+    pub async fn complete_text_with_managed_pool(
+        &self,
+        messages: Vec<ChatMessage>,
+        keys: &[PoolKey],
+    ) -> Result<String, ProviderError> {
+        self.run_pool_core(keys, |model, key, deadline| {
+            let msgs = &messages;
+            async move {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(AttemptError::Other(ProviderError::Timeout));
+                }
+                self.execute_single_attempt(
+                    &model,
+                    msgs,
+                    &key.secret,
+                    remaining.min(self.config.timeout),
+                )
+                .await
+            }
+        })
+        .await
+    }
+
+    /// Sends a text generation request with multi-key rotation on 429 rate limit or quota exhaustion
+    pub async fn complete_text_with_pool<S>(
+        &self,
+        messages: Vec<ChatMessage>,
+        keys: &[S],
+    ) -> Result<String, ProviderError>
+    where
+        for<'a> &'a S: Into<PoolKey>,
+    {
+        let pool_keys: Vec<PoolKey> = keys.iter().map(|k| k.into()).collect();
+        self.complete_text_with_managed_pool(messages, &pool_keys)
+            .await
+    }
+
+    /// Performs a lightweight credential validation check against the configured provider
+    pub async fn test_connection(
+        &self,
+        api_key: Option<&str>,
+        provider_id: &str,
+    ) -> Result<bool, String> {
+        validate_provider_connection(
+            &self.http_client,
+            provider_id,
+            &self.config.base_url,
+            api_key,
+        )
+        .await
+    }
+}
+
+/// Routes a prompt request through an ordered list of configured provider targets
+/// (active provider first, then remaining providers in order), trying Primary -> Fallback
+/// models on each provider with its own provider-scoped key pool until one succeeds.
+pub async fn complete_prompt_with_provider_failover(
+    targets: &[FailoverProviderTarget],
+    messages: Vec<ChatMessage>,
+    timeout: Duration,
+) -> Result<SharpenResponse, ProviderError> {
+    if targets.is_empty() {
+        return Err(ProviderError::MissingApiKey);
+    }
+
+    let mut first_meaningful_error: Option<ProviderError> = None;
+    let mut last_error: Option<ProviderError> = None;
+
+    for target in targets {
+        let config = ProviderConfig {
+            base_url: target.base_url.clone(),
+            primary_model: target.primary_model.clone(),
+            fallback_model: target.fallback_model.clone(),
+            timeout,
+        };
+        let client = match ProviderClient::new(config) {
+            Ok(c) => c,
+            Err(e) => {
+                if first_meaningful_error.is_none() {
+                    first_meaningful_error = Some(e.clone());
+                }
+                last_error = Some(e);
+                continue;
+            }
+        };
+
+        match client
+            .complete_prompt_with_managed_pool(messages.clone(), &target.keys)
+            .await
+        {
+            Ok(response) => return Ok(response),
+            Err(err) => {
+                let is_config_gap = matches!(
+                    err,
+                    ProviderError::MissingApiKey | ProviderError::KeyringError(_)
+                );
+                if first_meaningful_error.is_none() && !is_config_gap {
+                    first_meaningful_error = Some(err.clone());
+                }
+                last_error = Some(err);
+            }
+        }
+    }
+
+    Err(first_meaningful_error
+        .or(last_error)
+        .unwrap_or(ProviderError::MissingApiKey))
+}
+
+/// Performs a lightweight, non-billing credential validation check.
+/// For OpenRouter, calls `GET /auth/key` (with standard headers HTTP-Referer and X-Title).
+/// For other OpenAI-compatible providers, calls `GET /models`.
+pub async fn validate_provider_connection(
+    client: &reqwest::Client,
+    provider_id: &str,
+    base_url: &str,
+    api_key: Option<&str>,
+) -> Result<bool, String> {
+    let is_local = provider_id == "ollama" || provider_id == "lmstudio";
+
+    if !is_local && provider_id != "custom" {
+        if api_key.map_or(true, |k| k.trim().is_empty()) {
+            return Err("No API key configured for provider".to_string());
+        }
+    }
+
+    let url = if provider_id == "openrouter" {
+        format!("{}/auth/key", base_url.trim_end_matches('/'))
+    } else {
+        format!("{}/models", base_url.trim_end_matches('/'))
+    };
+
+    let mut req = client.get(&url);
+    req = req.header("HTTP-Referer", "https://getexord.xyz");
+    req = req.header("X-Title", "Exord");
+    req = req.header("User-Agent", "Exord/0.1.0");
+
+    if let Some(key) = api_key {
+        let trimmed = key.trim();
+        if !trimmed.is_empty() {
+            let auth_header = Zeroizing::new(format!("Bearer {trimmed}"));
+            req = req.header("Authorization", auth_header.as_str());
+        }
+    }
+
+    let response = req.send().await.map_err(|e| {
+        if e.is_timeout() {
+            "Connection timed out. Check network or base URL.".to_string()
+        } else if e.is_connect() {
+            "Could not connect to provider. Verify service is running or check network.".to_string()
+        } else {
+            format!("Network error: {e}")
+        }
+    })?;
+
+    let status = response.status();
+
+    if status.is_success() {
+        return Ok(true);
+    }
+
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err("Invalid API key (401 Unauthorized)".to_string());
+    }
+
+    if status == reqwest::StatusCode::PAYMENT_REQUIRED {
+        return Err("Account has insufficient credits / balance required".to_string());
+    }
+
+    if status == reqwest::StatusCode::FORBIDDEN {
+        return Err("Access forbidden (403 Forbidden). Check API key permissions.".to_string());
+    }
+
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("Rate limit reached (429 Too Many Requests). Please retry shortly.".to_string());
+    }
+
+    if provider_id == "openrouter" && status == reqwest::StatusCode::NOT_FOUND {
+        let fallback_url = format!("{}/models", base_url.trim_end_matches('/'));
+        let mut fallback_req = client.get(&fallback_url);
+        fallback_req = fallback_req.header("HTTP-Referer", "https://getexord.xyz");
+        fallback_req = fallback_req.header("X-Title", "Exord");
+        fallback_req = fallback_req.header("User-Agent", "Exord/0.1.0");
+        if let Some(key) = api_key {
+            let trimmed = key.trim();
+            if !trimmed.is_empty() {
+                let auth_header = Zeroizing::new(format!("Bearer {trimmed}"));
+                fallback_req = fallback_req.header("Authorization", auth_header.as_str());
+            }
+        }
+        let fallback_res = fallback_req
+            .send()
+            .await
+            .map_err(|e| format!("Network error: {e}"))?;
+        let fallback_status = fallback_res.status();
+        if fallback_status.is_success() {
+            return Ok(true);
+        }
+        if fallback_status == reqwest::StatusCode::UNAUTHORIZED {
+            return Err("Invalid API key (401 Unauthorized)".to_string());
+        }
+        if fallback_status == reqwest::StatusCode::PAYMENT_REQUIRED {
+            return Err("Account has insufficient credits / balance required".to_string());
+        }
+        return Err(format!("Provider returned HTTP status {fallback_status}"));
+    }
+
+    Err(format!("Provider returned HTTP status {status}"))
+}
