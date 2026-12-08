@@ -1,3 +1,4 @@
+<img width="700" height="393" alt="exord-gh" src="https://github.com/user-attachments/assets/347b235f-8846-4e74-9dc1-58ff1cd5a0f0" />
 # Exord
 
 **Sharper prompts with local project context.**
