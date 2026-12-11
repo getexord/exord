@@ -696,3 +696,83 @@ async fn test_multi_provider_failover_primary_to_fallback_across_profiles() {
         .expect("Should fail over from Provider 1 (429/503) to Provider 2 Fallback (200)");
     assert_eq!(res.candidates[0].prompt, "Fix null pointer in auth module");
 }
+
+
+#[tokio::test]
+async fn test_failover_tries_at_most_max_targets() {
+    let mut servers = Vec::new();
+    for _ in 0..6 {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        servers.push(server);
+    }
+
+    let targets: Vec<FailoverProviderTarget> = servers
+        .iter()
+        .enumerate()
+        .map(|(i, server)| FailoverProviderTarget {
+            provider_id: "custom".to_string(),
+            base_url: server.uri(),
+            primary_model: format!("model-{i}"),
+            fallback_model: None,
+            keys: vec![PoolKey::from(format!("key-cap-test-{i}").as_str())],
+        })
+        .collect();
+
+    let messages = vec![ChatMessage {
+        role: "user".to_string(),
+        content: "Fix auth".to_string(),
+    }];
+    let res = complete_prompt_with_provider_failover(&targets, messages, Duration::from_secs(2)).await;
+    assert!(res.is_err());
+
+    let mut contacted = 0;
+    for server in &servers {
+        if !server.received_requests().await.unwrap_or_default().is_empty() {
+            contacted += 1;
+        }
+    }
+    assert!(contacted >= 1);
+    assert!(
+        contacted <= exord_lib::provider::client::MAX_FAILOVER_TARGETS,
+        "only {} providers may be tried, got {contacted}",
+        exord_lib::provider::client::MAX_FAILOVER_TARGETS
+    );
+}
+
+#[tokio::test]
+async fn test_failover_chain_has_overall_deadline() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(mock_openai_response(VALID_SHARPEN_JSON))
+                .set_delay(Duration::from_secs(10)),
+        )
+        .mount(&server)
+        .await;
+
+    // Three-times-the-timeout budget: 3 x 300 ms, far below the 10 s server delay.
+    let targets = vec![FailoverProviderTarget {
+        provider_id: "custom".to_string(),
+        base_url: server.uri(),
+        primary_model: "slow".to_string(),
+        fallback_model: None,
+        keys: vec![PoolKey::from("key-deadline-test")],
+    }];
+    let messages = vec![ChatMessage {
+        role: "user".to_string(),
+        content: "Fix auth".to_string(),
+    }];
+
+    let started = std::time::Instant::now();
+    let res =
+        complete_prompt_with_provider_failover(&targets, messages, Duration::from_millis(300)).await;
+    assert!(matches!(res, Err(ProviderError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(5));
+}

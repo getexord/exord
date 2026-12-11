@@ -9,17 +9,25 @@ import {
   Globe,
   FolderGit2,
   BarChart3,
+  ShieldCheck,
   ExternalLink,
 } from "lucide-react";
 import { Mascot } from "./components/common/Mascot";
 import { UpdateBanner } from "./components/common/UpdateBanner";
 import { ReleaseNotesModal } from "./components/common/ReleaseNotesModal";
+import {
+  IDLE_UPDATE_PROGRESS,
+  UpdateProgressState,
+  isDevPreviewUpdate,
+  startDevUpdateSimulation,
+} from "./utils/updateProgress";
 import { ProjectsSection } from "./components/settings/ProjectsSection";
 import { ProviderSection } from "./components/settings/ProviderSection";
 import { QuickStartCard } from "./components/settings/QuickStartCard";
 import { ShortcutSection } from "./components/settings/ShortcutSection";
 import { AppearanceSection } from "./components/settings/AppearanceSection";
 import { LanguageSection } from "./components/settings/LanguageSection";
+import { PrivacySection } from "./components/settings/PrivacySection";
 import { StatsSection } from "./components/settings/StatsSection";
 import { PopupView } from "./views/PopupView";
 import { AppSettings } from "./types/settings";
@@ -42,7 +50,7 @@ const QUICKSTART_DISMISSED_KEY = "exord_quickstart_dismissed_v1";
 const QUICKSTART_TESTED_KEY = "exord_quickstart_tested_v1";
 const DISMISSED_UPDATE_VERSION_KEY = "exord_dismissed_update_version_v1";
 const WEBSITE_URL = "https://getexord.xyz";
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "0.1.1";
 
 type SettingsNav =
   | "projects"
@@ -50,6 +58,7 @@ type SettingsNav =
   | "shortcut"
   | "appearance"
   | "language"
+  | "privacy"
   | "stats";
 
 const VALID_TABS: SettingsNav[] = [
@@ -58,6 +67,7 @@ const VALID_TABS: SettingsNav[] = [
   "shortcut",
   "appearance",
   "language",
+  "privacy",
   "stats",
 ];
 
@@ -109,7 +119,9 @@ export default function App(): React.ReactElement {
   const [isUpdateToastVisible, setIsUpdateToastVisible] = useState<boolean>(false);
   const [isReleaseNotesOpen, setIsReleaseNotesOpen] = useState<boolean>(false);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState<boolean>(false);
-  const [updateProgressPercent, setUpdateProgressPercent] = useState<number | null>(null);
+  const [updateProgress, setUpdateProgress] =
+    useState<UpdateProgressState>(IDLE_UPDATE_PROGRESS);
+  const devUpdateSimCancelRef = useRef<(() => void) | null>(null);
   const [updateInstallError, setUpdateInstallError] = useState<string | null>(null);
   const realUpdateRef = useRef<Update | null>(null);
 
@@ -310,6 +322,37 @@ export default function App(): React.ReactElement {
     }
   };
 
+  // Dev-only helpers. Only reachable when `import.meta.env.DEV` is true (tauri dev).
+  const handleDevTestUpdate = () => {
+    const fake = {
+      version: "0.1.2",
+      body: "### Added\n- Dev preview of the update notice\n- Sample `inline code` in a release note\n### Fixed\n- Sample fix shown in the release notes",
+      devPreview: true,
+      // Never called: handleInstallUpdate runs the dev simulation for preview updates.
+      downloadAndInstall: async () => {},
+      close: async () => {},
+    } as unknown as Update;
+    devUpdateSimCancelRef.current?.();
+    devUpdateSimCancelRef.current = null;
+    setUpdateInstallError(null);
+    setIsInstallingUpdate(false);
+    setUpdateProgress(IDLE_UPDATE_PROGRESS);
+    setAvailableUpdate(fake);
+    setIsUpdateToastVisible(true);
+  };
+
+  const handleDevResetOnboarding = () => {
+    try {
+      localStorage.removeItem(QUICKSTART_DISMISSED_KEY);
+      localStorage.removeItem(QUICKSTART_TESTED_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setQuickStartDismissed(false);
+    setHasTestedShortcut(false);
+    setIsOnboardingOpen(true);
+  };
+
   const handleOpenWebsite = async () => {
     try {
       await invoke("open_external_url", { url: WEBSITE_URL });
@@ -328,12 +371,42 @@ export default function App(): React.ReactElement {
     setIsUpdateToastVisible(false);
   };
 
+  useEffect(() => {
+    return () => {
+      devUpdateSimCancelRef.current?.();
+      devUpdateSimCancelRef.current = null;
+    };
+  }, []);
+
   const handleInstallUpdate = async () => {
     if (!availableUpdate || isInstallingUpdate) return;
 
+    // Dev preview (tauri dev only): simulate the whole flow, never touch the installed app.
+    if (import.meta.env.DEV && isDevPreviewUpdate(availableUpdate)) {
+      devUpdateSimCancelRef.current?.();
+      devUpdateSimCancelRef.current = null;
+      setUpdateInstallError(null);
+      if (updateProgress.phase === "ready") {
+        // "Restart now" in the preview just resets it so it can be replayed.
+        setUpdateProgress(IDLE_UPDATE_PROGRESS);
+        return;
+      }
+      setIsInstallingUpdate(true);
+      devUpdateSimCancelRef.current = startDevUpdateSimulation(
+        setUpdateProgress,
+        () => setIsInstallingUpdate(false)
+      );
+      return;
+    }
+
     setIsInstallingUpdate(true);
     setUpdateInstallError(null);
-    setUpdateProgressPercent(0);
+    setUpdateProgress({
+      phase: "downloading",
+      percent: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+    });
 
     try {
       let contentLength = 0;
@@ -341,22 +414,36 @@ export default function App(): React.ReactElement {
       await availableUpdate.downloadAndInstall((event) => {
         if (event.event === "Started") {
           contentLength = event.data.contentLength ?? 0;
-          setUpdateProgressPercent(contentLength > 0 ? 0 : null);
+          setUpdateProgress({
+            phase: "downloading",
+            percent: contentLength > 0 ? 0 : null,
+            downloadedBytes: 0,
+            totalBytes: contentLength,
+          });
         } else if (event.event === "Progress") {
           downloaded += event.data.chunkLength;
-          if (contentLength > 0) {
-            setUpdateProgressPercent(
-              Math.min(100, Math.round((downloaded / contentLength) * 100))
-            );
-          }
+          setUpdateProgress({
+            phase: "downloading",
+            percent:
+              contentLength > 0
+                ? Math.min(100, Math.round((downloaded / contentLength) * 100))
+                : null,
+            downloadedBytes: downloaded,
+            totalBytes: contentLength,
+          });
         } else if (event.event === "Finished") {
-          setUpdateProgressPercent(100);
+          setUpdateProgress({
+            phase: "installing",
+            percent: 100,
+            downloadedBytes: downloaded,
+            totalBytes: contentLength,
+          });
         }
       });
       await relaunch();
     } catch (err) {
       setIsInstallingUpdate(false);
-      setUpdateProgressPercent(null);
+      setUpdateProgress(IDLE_UPDATE_PROGRESS);
       setUpdateInstallError(t("updater.install_error", { error: String(err) }));
     }
   };
@@ -602,6 +689,11 @@ export default function App(): React.ReactElement {
       icon: Globe,
     },
     {
+      id: "privacy",
+      label: t("settings.privacy.title"),
+      icon: ShieldCheck,
+    },
+    {
       id: "stats",
       label: t("settings.stats.nav"),
       icon: BarChart3,
@@ -835,6 +927,24 @@ export default function App(): React.ReactElement {
               </button>
             )}
           </div>
+          {import.meta.env.DEV && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={handleDevTestUpdate}
+                className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
+              >
+                {t("dev.test_update")}
+              </button>
+              <button
+                type="button"
+                onClick={handleDevResetOnboarding}
+                className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
+              >
+                {t("dev.reset_onboarding")}
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -879,6 +989,12 @@ export default function App(): React.ReactElement {
           )}
           {activeNav === "language" && (
             <LanguageSection
+              settings={settings}
+              onChange={handleUpdate}
+            />
+          )}
+          {activeNav === "privacy" && (
+            <PrivacySection
               settings={settings}
               onChange={handleUpdate}
             />
@@ -929,7 +1045,7 @@ export default function App(): React.ReactElement {
           body={availableUpdate.body}
           hasBottomActionBar={!isOnboardingOpen}
           isInstalling={isInstallingUpdate}
-          progressPercent={updateProgressPercent}
+          progress={updateProgress}
           error={updateInstallError}
           onInstall={() => void handleInstallUpdate()}
           onOpenNotes={() => setIsReleaseNotesOpen(true)}
@@ -943,7 +1059,7 @@ export default function App(): React.ReactElement {
           body={availableUpdate.body}
           hasInstallableUpdate
           isInstalling={isInstallingUpdate}
-          progressPercent={updateProgressPercent}
+          progress={updateProgress}
           error={updateInstallError}
           onInstall={() => void handleInstallUpdate()}
           onClose={() => setIsReleaseNotesOpen(false)}

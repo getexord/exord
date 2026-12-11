@@ -22,6 +22,10 @@ pub struct AppSettings {
     pub shortcut: String,
     #[serde(default)]
     pub glass_surfaces: bool,
+    /// When true, text pasted back from the popup keeps redaction placeholders
+    /// (e.g. `[API_KEY_1]`) instead of the original values.
+    #[serde(default)]
+    pub keep_placeholders_on_paste: bool,
 }
 
 pub fn default_shortcut() -> String {
@@ -41,6 +45,7 @@ impl Default for AppSettings {
             hide_mascot: false,
             shortcut: default_shortcut(),
             glass_surfaces: false,
+            keep_placeholders_on_paste: false,
         }
     }
 }
@@ -174,6 +179,7 @@ mod tests {
             hide_mascot: true,
             shortcut: "Ctrl+Alt+P".to_string(),
             glass_surfaces: false,
+            keep_placeholders_on_paste: true,
         };
 
         let json = serde_json::to_string(&original).expect("Serialization failed");
@@ -200,6 +206,7 @@ mod tests {
         assert_eq!(defaults.hide_mascot, false);
         assert_eq!(defaults.shortcut, "Ctrl+Shift+Space");
         assert_eq!(defaults.glass_surfaces, false);
+        assert_eq!(defaults.keep_placeholders_on_paste, false);
     }
 
     #[test]
@@ -223,6 +230,25 @@ mod tests {
         assert_eq!(loaded.shortcut, "Ctrl+Shift+Space");
         // Missing glass_surfaces in older settings files defaults to disabled.
         assert_eq!(loaded.glass_surfaces, false);
+        // Missing keep_placeholders_on_paste (v0.1.0 settings.json) defaults to disabled.
+        assert_eq!(loaded.keep_placeholders_on_paste, false);
+    }
+
+    #[test]
+    fn test_settings_keep_placeholders_on_paste_roundtrip() {
+        let json = r#"{
+            "provider": "openrouter",
+            "custom_url": "https://openrouter.ai/api/v1",
+            "model_id": "anthropic/claude-sonnet-5.5",
+            "fallback_model_id": null,
+            "theme": "light",
+            "language": "en",
+            "keep_placeholders_on_paste": true
+        }"#;
+        let loaded: AppSettings = serde_json::from_str(json).expect("Deserialization failed");
+        assert!(loaded.keep_placeholders_on_paste);
+        let reserialized = serde_json::to_string(&loaded).expect("Serialization failed");
+        assert!(reserialized.contains("\"keep_placeholders_on_paste\":true"));
     }
 
     #[test]

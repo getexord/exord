@@ -1,10 +1,7 @@
-use crate::keyring;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
-
-pub const FREE_TIER_MAX_PROJECTS: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RegisteredProject {
@@ -44,16 +41,9 @@ pub fn save_project(app: &AppHandle, project: RegisteredProject) -> Result<(), S
     let mut projects = list_projects(app)?;
     let existing_idx = projects.iter().position(|p| p.id == project.id);
 
-    if existing_idx.is_none() {
-        let tier = keyring::get_license_tier();
-        if tier == "free" && projects.len() >= FREE_TIER_MAX_PROJECTS {
-            return Err(format!(
-                "Beta 0.1 supports a maximum of {FREE_TIER_MAX_PROJECTS} projects."
-            ));
-        }
-        projects.push(project);
-    } else if let Some(idx) = existing_idx {
-        projects[idx] = project;
+    match existing_idx {
+        Some(idx) => projects[idx] = project,
+        None => projects.push(project),
     }
 
     let path = get_projects_file_path(app)?;

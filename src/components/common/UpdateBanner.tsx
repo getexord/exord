@@ -1,14 +1,16 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDownToLine, FileText, RefreshCw, X } from "lucide-react";
+import { ArrowDownToLine, FileText, RefreshCw, RotateCw, X } from "lucide-react";
 import { extractFirstNoteSummary } from "../../utils/releaseNotes";
+import { UpdateProgressState } from "../../utils/updateProgress";
+import { UpdateProgress } from "./UpdateProgress";
 
 interface UpdateBannerProps {
   version: string;
   body?: string;
   hasBottomActionBar?: boolean;
   isInstalling: boolean;
-  progressPercent: number | null;
+  progress: UpdateProgressState;
   statusNotice?: string | null;
   error?: string | null;
   onInstall: () => void;
@@ -21,7 +23,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
   body,
   hasBottomActionBar = false,
   isInstalling,
-  progressPercent,
+  progress,
   statusNotice,
   error,
   onInstall,
@@ -31,13 +33,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
   const { t } = useTranslation();
   const oneLineSummary = extractFirstNoteSummary(body) || t("updater.default_notes");
 
-  const progressLabel = isInstalling
-    ? progressPercent !== null
-      ? progressPercent >= 100
-        ? t("updater.installing")
-        : t("updater.downloading", { percent: progressPercent })
-      : t("updater.downloading_unknown")
-    : statusNotice || null;
+  const isReady = progress.phase === "ready";
 
   return (
     <aside
@@ -70,28 +66,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
         </p>
       </div>
 
-      {(progressLabel || isInstalling) && (
-        <div className="flex flex-col gap-1.5">
-          {isInstalling && (
-            <div className="w-full h-1.5 rounded-full bg-[var(--card-surface-recess)] border border-[var(--card-border)] overflow-hidden">
-              <div
-                className={`h-full bg-[var(--butter)] transition-[width] duration-150 ${
-                  progressPercent === null ? "w-1/2 animate-pulse" : ""
-                }`}
-                style={
-                  progressPercent !== null
-                    ? { width: `${Math.max(4, Math.min(100, progressPercent))}%` }
-                    : undefined
-                }
-              />
-            </div>
-          )}
-          {progressLabel && (
-            <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
-              {progressLabel}
-            </span>
-          )}
-        </div>
+      {(progress.phase !== "idle" || statusNotice) && (
+        <UpdateProgress progress={progress} statusNotice={statusNotice} />
       )}
 
       {error && (
@@ -109,10 +85,12 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
         >
           {isInstalling ? (
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          ) : isReady ? (
+            <RotateCw className="w-3.5 h-3.5" />
           ) : (
             <ArrowDownToLine className="w-3.5 h-3.5" />
           )}
-          <span>{t("updater.update_cta")}</span>
+          <span>{isReady ? t("updater.restart_now") : t("updater.update_cta")}</span>
         </button>
 
         <button

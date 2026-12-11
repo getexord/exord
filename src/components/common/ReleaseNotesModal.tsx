@@ -5,17 +5,20 @@ import {
   CheckCircle2,
   PlusCircle,
   RefreshCw,
+  RotateCw,
   Sparkles,
   X,
 } from "lucide-react";
 import { parseReleaseNotes, ReleaseSectionKind } from "../../utils/releaseNotes";
+import { UpdateProgressState } from "../../utils/updateProgress";
+import { UpdateProgress } from "./UpdateProgress";
 
 interface ReleaseNotesModalProps {
   version: string;
   body?: string;
   hasInstallableUpdate: boolean;
   isInstalling: boolean;
-  progressPercent: number | null;
+  progress: UpdateProgressState;
   statusNotice?: string | null;
   error?: string | null;
   onInstall: () => void;
@@ -29,7 +32,7 @@ function renderFormattedText(text: string): React.ReactNode {
       return (
         <code
           key={idx}
-          className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-[var(--card-surface)] border border-[var(--card-border)] text-[var(--text)]"
+          className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-[var(--card-surface)] text-[var(--text)]"
         >
           {part.slice(1, -1)}
         </code>
@@ -39,16 +42,23 @@ function renderFormattedText(text: string): React.ReactNode {
   });
 }
 
-function SectionIcon({ kind }: { kind: ReleaseSectionKind }) {
-  if (kind === "added") {
-    return <PlusCircle className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />;
-  }
-  if (kind === "fixed") {
-    return (
-      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--keycap-trigger-text)] shrink-0" />
-    );
-  }
-  return <Sparkles className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />;
+const BADGE_TONE: Record<ReleaseSectionKind, string> = {
+  added: "bg-[var(--success)]/15 text-[var(--success)]",
+  fixed: "bg-[var(--butter)]/15 text-[var(--keycap-trigger-text)]",
+  other: "bg-[var(--nav-hover-bg)] text-[var(--text-muted)]",
+};
+
+function SectionBadge({ kind }: { kind: ReleaseSectionKind }) {
+  const Icon =
+    kind === "added" ? PlusCircle : kind === "fixed" ? CheckCircle2 : Sparkles;
+  return (
+    <span
+      aria-hidden="true"
+      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${BADGE_TONE[kind]}`}
+    >
+      <Icon className="w-3.5 h-3.5" />
+    </span>
+  );
 }
 
 export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
@@ -56,7 +66,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
   body,
   hasInstallableUpdate,
   isInstalling,
-  progressPercent,
+  progress,
   statusNotice,
   error,
   onInstall,
@@ -64,6 +74,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const sections = parseReleaseNotes(body);
+  const isReady = progress.phase === "ready";
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -74,14 +85,6 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isInstalling, onClose]);
-
-  const progressLabel = isInstalling
-    ? progressPercent !== null
-      ? progressPercent >= 100
-        ? t("updater.installing")
-        : t("updater.downloading", { percent: progressPercent })
-      : t("updater.downloading_unknown")
-    : statusNotice || null;
 
   return (
     <div
@@ -95,17 +98,17 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass-popover w-full max-w-[500px] max-h-[82vh] rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] p-5 flex flex-col gap-3.5 settings-enter"
+        className="glass-popover w-full max-w-[500px] max-h-[82vh] rounded-2xl bg-[var(--card-surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] p-6 flex flex-col gap-4 settings-enter"
       >
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--hairline)]">
-          <div className="flex items-baseline gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <h2
               id="release-notes-modal-title"
-              className="text-[15.5px] font-semibold text-[var(--text)] tracking-tight leading-snug truncate"
+              className="text-[18px] font-semibold text-[var(--text)] tracking-tight leading-tight truncate"
             >
-              {t("updater.modal_title", { version: version.replace(/^v/i, "") })}
+              {t("updater.modal_heading")}
             </h2>
-            <span className="font-mono text-[11px] text-[var(--text-muted)] opacity-75 tabular-nums shrink-0">
+            <span className="font-mono text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--butter)]/15 border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] tabular-nums shrink-0">
               v{version.replace(/^v/i, "")}
             </span>
           </div>
@@ -121,17 +124,17 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-2.5 select-text">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-2 select-text">
           {sections.length > 0 ? (
             sections.map((section, idx) => (
               <div
                 key={`${section.heading || "plain"}-${idx}`}
-                className="rounded-2xl bg-[var(--card-surface-recess)] border border-[var(--card-border)] p-3.5 flex flex-col gap-2"
+                className="rounded-xl bg-[var(--card-surface-recess)] px-3.5 py-3 flex flex-col gap-2"
               >
                 {section.heading && (
                   <div className="flex items-center gap-2">
-                    <SectionIcon kind={section.kind} />
-                    <h3 className="text-[12px] font-semibold text-[var(--text)] tracking-tight">
+                    <SectionBadge kind={section.kind} />
+                    <h3 className="text-[13px] font-semibold text-[var(--text)] tracking-tight">
                       {section.heading}
                     </h3>
                   </div>
@@ -142,7 +145,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                     {section.items.map((item, itemIdx) => (
                       <li
                         key={itemIdx}
-                        className="flex items-start gap-2 text-[12px] text-[var(--text)] leading-relaxed"
+                        className="flex items-start gap-2.5 text-[12.5px] text-[var(--text)] leading-5"
                       >
                         <span
                           aria-hidden="true"
@@ -163,7 +166,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                 {section.paragraphs.map((p, pIdx) => (
                   <p
                     key={pIdx}
-                    className="text-[12px] text-[var(--text-muted)] leading-relaxed"
+                    className="text-[12.5px] text-[var(--text-muted)] leading-relaxed"
                   >
                     {renderFormattedText(p)}
                   </p>
@@ -171,49 +174,31 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
               </div>
             ))
           ) : (
-            <div className="rounded-2xl bg-[var(--card-surface-recess)] border border-[var(--card-border)] p-3.5">
-              <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
+            <div className="rounded-xl bg-[var(--card-surface-recess)] px-3.5 py-3">
+              <p className="text-[12.5px] text-[var(--text-muted)] leading-relaxed">
                 {t("updater.default_notes")}
               </p>
             </div>
           )}
         </div>
 
-        {(progressLabel || isInstalling || error) && (
-          <div className="flex flex-col gap-1.5 pt-1">
-            {isInstalling && (
-              <div className="w-full h-1.5 rounded-full bg-[var(--card-surface-recess)] border border-[var(--card-border)] overflow-hidden">
-                <div
-                  className={`h-full bg-[var(--butter)] transition-[width] duration-150 ${
-                    progressPercent === null ? "w-1/2 animate-pulse" : ""
-                  }`}
-                  style={
-                    progressPercent !== null
-                      ? { width: `${Math.max(4, Math.min(100, progressPercent))}%` }
-                      : undefined
-                  }
-                />
-              </div>
-            )}
-            {progressLabel && (
-              <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
-                {progressLabel}
-              </span>
-            )}
+        {(progress.phase !== "idle" || statusNotice || error) && (
+          <div className="flex flex-col gap-2">
+            <UpdateProgress progress={progress} statusNotice={statusNotice} />
             {error && (
-              <p className="text-[11px] text-[var(--danger)] font-medium">
+              <p className="text-[11.5px] text-[var(--danger)] font-medium">
                 {error}
               </p>
             )}
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--hairline)]">
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
             disabled={isInstalling}
-            className="liquid-glass text-xs text-[var(--text-muted)] hover:text-[var(--text)] px-4 py-2 rounded-full transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-40"
+            className="liquid-glass inline-flex items-center justify-center h-9 text-xs text-[var(--text-muted)] hover:text-[var(--text)] px-5 rounded-full transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-40"
           >
             {t("updater.close")}
           </button>
@@ -223,14 +208,18 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
               type="button"
               onClick={onInstall}
               disabled={isInstalling}
-              className="bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--butter-press)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed"
+              className="bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs h-9 px-5 rounded-full hover:bg-[var(--butter-press)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed"
             >
               {isInstalling ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : isReady ? (
+                <RotateCw className="w-3.5 h-3.5" />
               ) : (
                 <ArrowDownToLine className="w-3.5 h-3.5" />
               )}
-              <span>{t("updater.update_now")}</span>
+              <span>
+                {isReady ? t("updater.restart_now") : t("updater.update_now")}
+              </span>
             </button>
           )}
         </div>

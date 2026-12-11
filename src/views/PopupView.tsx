@@ -5,17 +5,19 @@ import {
   Check,
   CheckCircle2,
   RotateCw,
-  FolderGit2,
-  ChevronDown,
-  FileCode2,
   ShieldCheck,
   AlertTriangle,
   SlidersHorizontal,
 } from "lucide-react";
 import { Mascot } from "../components/common/Mascot";
+import { PopupRail, RailPopover } from "../components/popup/PopupRail";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { SharpenResponse, RedactionSummary } from "../types/prompt";
+import {
+  SharpenResponse,
+  RedactionSummary,
+  PromptCandidate,
+} from "../types/prompt";
 import { AppSettings } from "../types/settings";
 import { PopupContextInfo, RegisteredProject } from "../types/project";
 import {
@@ -24,6 +26,7 @@ import {
   THEME_CHANGED_EVENT,
   ThemePreference,
 } from "../utils/theme";
+import { classifyProviderError } from "../utils/providerErrors";
 
 export type PopupState = "ready" | "thinking" | "changes" | "error";
 
@@ -58,25 +61,44 @@ const PROVIDER_NAMES: Record<string, string> = {
 };
 
 const parseErrorCode = (raw: string): string => {
-  if (/401|unauthorized/i.test(raw)) {
-    return "HTTP 401 · invalid_api_key";
+  switch (classifyProviderError(raw)) {
+    case "unauthorized":
+      return "HTTP 401 · invalid_api_key";
+    case "payment":
+      return "HTTP 402 · insufficient_credits";
+    case "forbidden":
+      return "HTTP 403 · forbidden";
+    case "rate_limited":
+      return "HTTP 429 · rate_limited";
+    case "timeout":
+      return "Connection timeout";
+    case "no_key":
+      return "AUTH · no_api_key";
+    case "network":
+      return "Network error";
+    default:
+      return raw.length > 32 ? raw.slice(0, 30) + "..." : raw;
   }
-  if (/402|payment/i.test(raw)) {
-    return "HTTP 402 · insufficient_credits";
-  }
-  if (/429|rate/i.test(raw)) {
-    return "HTTP 429 · rate_limited";
-  }
-  if (/timeout|timed out/i.test(raw)) {
-    return "Connection timeout";
-  }
-  if (/no api key/i.test(raw)) {
-    return "AUTH · no_api_key";
-  }
-  if (/network/i.test(raw)) {
-    return "Network error";
-  }
-  return raw.length > 32 ? raw.slice(0, 30) + "..." : raw;
+};
+
+const ERROR_DESC_KEYS: Record<string, string> = {
+  unauthorized: "popup.error_desc_unauthorized",
+  payment: "popup.error_desc_payment",
+  forbidden: "popup.error_desc_forbidden",
+  rate_limited: "popup.error_desc_rate_limited",
+  timeout: "popup.error_desc_timeout",
+  network: "popup.error_desc_network",
+};
+
+const pickCandidateText = (
+  candidates: PromptCandidate[] | undefined,
+  recommended: string | undefined
+): string => {
+  if (!candidates || candidates.length === 0) return "";
+  const found = recommended
+    ? candidates.find((c) => c.id === recommended)
+    : undefined;
+  return (found ?? candidates[0]).prompt || "";
 };
 
 const isMissingModelConfigError = (details: ErrorDetails | null): boolean =>
@@ -94,6 +116,12 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const [state, setState] = useState<PopupState>("ready");
   const [promptText, setPromptText] = useState<string>(initialPrompt || "");
   const [refinedPrompt, setRefinedPrompt] = useState<string>("");
+  const [refinedMasked, setRefinedMasked] = useState<string>("");
+  const [keepPlaceholders, setKeepPlaceholders] = useState<boolean>(false);
+  const keepPlaceholdersDefaultRef = useRef<boolean>(false);
+  const [pasteOriginalState, setPasteOriginalState] = useState<
+    "idle" | "pasting" | "copied"
+  >("idle");
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedFallback, setCopiedFallback] = useState<boolean>(false);
   const [errorCopied, setErrorCopied] = useState<boolean>(false);
@@ -110,10 +138,8 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null
   );
-  const [isProjectDropdownOpen, setIsProjectDropdownOpen] =
-    useState<boolean>(false);
+  const [openPopover, setOpenPopover] = useState<RailPopover>(null);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
-  const [isFilesDrawerOpen, setIsFilesDrawerOpen] = useState<boolean>(false);
   const [redactionSummary, setRedactionSummary] =
     useState<RedactionSummary | null>(null);
   const [riskFlags, setRiskFlags] = useState<string[]>([]);
@@ -147,6 +173,8 @@ export const PopupView: React.FC<PopupViewProps> = ({
         }
         setHideMascot(Boolean(settings.hide_mascot));
         setGlassSurfaces(settings.glass_surfaces === true);
+        keepPlaceholdersDefaultRef.current =
+          settings.keep_placeholders_on_paste === true;
       })
       .catch(() => {});
   };
@@ -213,6 +241,22 @@ export const PopupView: React.FC<PopupViewProps> = ({
       : null;
 
   const effectivePrompt = promptText.trim() || t("popup.idle_prompt");
+  const cornerMascotVisible =
+    !hideMascot && (state === "thinking" || state === "changes");
+  const hasHeaderBadges =
+    Boolean(redactionSummary && redactionSummary.total_masked > 0) ||
+    riskFlags.length > 0 ||
+    state === "thinking" ||
+    (state === "error" && !isMissingModelConfigError(errorDetails));
+  const showHeader = hasHeaderBadges || cornerMascotVisible;
+  const errorDescKey = errorDetails
+    ? ERROR_DESC_KEYS[classifyProviderError(errorDetails.raw)]
+    : undefined;
+  const canKeepPlaceholders =
+    Boolean(redactionSummary && redactionSummary.total_masked > 0) &&
+    refinedMasked.trim().length > 0;
+  const outputPrompt =
+    canKeepPlaceholders && keepPlaceholders ? refinedMasked : refinedPrompt;
 
   const triggerSharpen = async (
     textToRun?: string,
@@ -229,6 +273,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setState("thinking");
     setErrorDetails(null);
     setCopiedFallback(false);
+    setPasteOriginalState("idle");
     startTimeRef.current = performance.now();
 
     const targetProjId =
@@ -255,25 +300,17 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
       setAttachedFiles(response.context_files || []);
 
-      let candidateText = "";
-      if (response.recommended_variant) {
-        const found = response.candidates.find(
-          (c) => c.id === response.recommended_variant
-        );
-        if (found) {
-          candidateText = found.prompt;
-        }
-      }
-
-      if (!candidateText && response.candidates.length > 0) {
-        candidateText = response.candidates[0].prompt;
-      }
-
-      if (!candidateText) {
-        candidateText = promptToSharpen;
-      }
+      const candidateText =
+        pickCandidateText(response.candidates, response.recommended_variant) ||
+        promptToSharpen;
+      const maskedText = pickCandidateText(
+        response.masked_candidates,
+        response.recommended_variant
+      );
 
       setRefinedPrompt(candidateText);
+      setRefinedMasked(maskedText);
+      setKeepPlaceholders(keepPlaceholdersDefaultRef.current);
       setRedactionSummary(response.redaction_summary || null);
       setRiskFlags(response.risk_flags || []);
       setState("changes");
@@ -316,14 +353,16 @@ export const PopupView: React.FC<PopupViewProps> = ({
     }
 
     setRefinedPrompt("");
+    setRefinedMasked("");
+    setKeepPlaceholders(false);
+    setPasteOriginalState("idle");
     setErrorDetails(null);
     setCopied(false);
     setCopiedFallback(false);
     setErrorCopied(false);
     setApplied(false);
     setAttachedFiles([]);
-    setIsProjectDropdownOpen(false);
-    setIsFilesDrawerOpen(false);
+    setOpenPopover(null);
     setRedactionSummary(null);
     setRiskFlags([]);
     refreshSettings();
@@ -391,7 +430,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
   const handleSelectProject = async (id: string | null) => {
     setSelectedProjectId(id || "none");
-    setIsProjectDropdownOpen(false);
+    setOpenPopover(null);
     try {
       await invoke("set_popup_active_project", { projectId: id });
     } catch (err) {
@@ -414,7 +453,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setRedactionSummary(null);
     setRiskFlags([]);
     setCopiedFallback(false);
-    setIsFilesDrawerOpen(false);
+    setOpenPopover(null);
     invoke("hide_popup").catch(() => {});
     if (onClose) onClose();
   };
@@ -425,11 +464,11 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setRedactionSummary(null);
     setRiskFlags([]);
     setCopiedFallback(false);
-    setIsFilesDrawerOpen(false);
+    setOpenPopover(null);
   };
 
   const handleCopy = async () => {
-    const textToCopy = refinedPrompt || effectivePrompt;
+    const textToCopy = outputPrompt || effectivePrompt;
     try {
       await invoke("copy_sharpened_text", { text: textToCopy });
       setCopied(true);
@@ -465,6 +504,69 @@ export const PopupView: React.FC<PopupViewProps> = ({
     }
   };
 
+  const handlePasteOriginal = async () => {
+    const original = promptText;
+    if (!original.trim() || pasteOriginalState === "pasting") return;
+    setPasteOriginalState("pasting");
+    try {
+      const result = await invoke<ApplySharpenedResult>("apply_sharpened_text", {
+        text: original,
+      });
+      if (!isMountedRef.current) return;
+      if (result && result.copiedToClipboard && !result.pasted) {
+        setPasteOriginalState("copied");
+        return;
+      }
+      setPasteOriginalState("idle");
+      setState("ready");
+      setErrorDetails(null);
+      if (onClose) onClose();
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const errMsg =
+        typeof err === "string"
+          ? err
+          : (err as Error)?.message || "Clipboard apply failed";
+      setPasteOriginalState("idle");
+      setErrorDetails({
+        raw: errMsg,
+        code: parseErrorCode(errMsg),
+        elapsed: "0.0",
+      });
+    }
+  };
+
+  const renderPromptKeptRow = () => (
+    <>
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] min-w-0">
+          <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+          <span>{t("popup.prompt_kept")}</span>
+        </div>
+        {promptText.trim().length > 0 && (
+          <button
+            type="button"
+            onClick={() => void handlePasteOriginal()}
+            disabled={pasteOriginalState === "pasting"}
+            title={t("popup.paste_original_tooltip")}
+            className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium shrink-0 font-sans pr-1 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
+          >
+            {t("popup.paste_original")}
+          </button>
+        )}
+      </div>
+      {pasteOriginalState === "copied" && (
+        <div
+          role="status"
+          className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
+          <span>{t("popup.copied_fallback")}</span>
+        </div>
+      )}
+    </>
+  );
+
   const handleOpenSettings = async (targetTab?: string) => {
     try {
       if (targetTab) {
@@ -479,7 +581,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
   const handleApply = async () => {
     if (applied) return;
-    const textToApply = refinedPrompt || effectivePrompt;
+    const textToApply = outputPrompt || effectivePrompt;
     setApplied(true);
     try {
       const result = await invoke<ApplySharpenedResult>("apply_sharpened_text", {
@@ -537,6 +639,10 @@ export const PopupView: React.FC<PopupViewProps> = ({
         }
       } else if (e.key === "Escape") {
         e.preventDefault();
+        if (openPopover) {
+          setOpenPopover(null);
+          return;
+        }
         if (state === "thinking") {
           handleCancelSharpening();
         } else if (state === "changes") {
@@ -553,11 +659,12 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [state, promptText, refinedPrompt, selectedProjectId, applied, errorDetails, onClose]);
+  }, [state, promptText, refinedPrompt, selectedProjectId, applied, errorDetails, openPopover, onClose]);
 
   return (
     <div
       id="popup-root"
+      data-tauri-drag-region
       data-glass={glassSurfaces ? "on" : "off"}
       className="w-full h-full min-h-screen flex items-center justify-center p-4 bg-transparent select-none overflow-hidden"
     >
@@ -624,222 +731,113 @@ export const PopupView: React.FC<PopupViewProps> = ({
       <div
         role="dialog"
         aria-label={t("popup.title")}
-        className="relative w-[380px] rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popup)] p-5 flex flex-col gap-4 text-xs font-sans overflow-visible select-none animate-in fade-in duration-[var(--dur-ui)]"
+        className="relative w-[426px] rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popup)] flex text-xs font-sans overflow-visible select-none animate-in fade-in duration-[var(--dur-ui)]"
       >
-        {!hideMascot && state === "thinking" && (
-          <div className="absolute -top-3.5 -left-3.5 z-20 pointer-events-none drop-shadow-md">
-            <Mascot state="generating" size={50} />
-          </div>
-        )}
-        {!hideMascot && state === "changes" && (
-          <div className="absolute -top-3.5 -left-3.5 z-20 pointer-events-none drop-shadow-md">
-            <Mascot state="success" size={50} />
-          </div>
-        )}
+        <PopupRail
+          openPopover={openPopover}
+          onOpenPopover={setOpenPopover}
+          availableProjects={availableProjects}
+          activeProject={activeProject}
+          attachedFiles={attachedFiles}
+          onSelectProject={(id) => void handleSelectProject(id)}
+          onOpenSettings={() => void handleOpenSettings()}
+          onOpenProviderSettings={() => void handleOpenSettings("provider")}
+          onProfileChanged={refreshSettings}
+        />
 
-        <div className="flex items-center justify-between gap-2 pb-1 select-none min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`font-bold text-sm tracking-tight text-[var(--text)] transition-all duration-[var(--dur-ui)] ${
-                !hideMascot && (state === "thinking" || state === "changes")
-                  ? "pl-9"
-                  : ""
-              }`}
+        <div
+          data-tauri-drag-region
+          className="relative flex-1 min-w-0 p-5 flex flex-col gap-4"
+        >
+          {!hideMascot && state === "thinking" && (
+            <div className="absolute top-2 left-3 z-20 pointer-events-none drop-shadow-md overflow-visible">
+              <Mascot state="generating" size={50} className="overflow-visible" />
+            </div>
+          )}
+          {!hideMascot && state === "changes" && (
+            <div className="absolute top-2 left-3 z-20 pointer-events-none drop-shadow-md overflow-visible">
+              <Mascot state="success" size={50} className="overflow-visible" />
+            </div>
+          )}
+
+          {showHeader && (
+            <div
+              data-tauri-drag-region
+              className="flex items-center justify-end gap-2 min-h-[28px] pb-1 select-none min-w-0"
             >
-              {t("popup.title")}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-end flex-wrap gap-1.5 min-w-0">
-            {redactionSummary && redactionSummary.total_masked > 0 && (
-              <div
-                className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-press)]/40 bg-[var(--butter)]/15 text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
-                title={t("popup.privacy_shield_tooltip", {
-                  categories: redactionSummary.categories.join(", "),
-                })}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--butter-press)] shrink-0" />
-                <span>
-                  {t("popup.privacy_shield", {
-                    count: redactionSummary.total_masked,
-                  })}
-                </span>
-              </div>
-            )}
-
-            {riskFlags.length > 0 && (
-              <div
-                className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
-                title={t("popup.risk_flags_tooltip", {
-                  flags: riskFlags.join(", "),
-                })}
-              >
-                <AlertTriangle className="w-3 h-3 text-[var(--warning)] shrink-0" />
-                <span>{t("popup.risk_flags_warning")}</span>
-              </div>
-            )}
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-                className={`liquid-glass flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-colors cursor-pointer text-[11px] font-medium focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 ${
-                  activeProject
-                    ? "bg-[var(--surface-2)]/80 border-[var(--border-strong)] text-[var(--text)] hover:bg-[var(--surface-2)]"
-                    : "bg-[var(--surface-2)]/40 border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-                title={
-                  activeProject
-                    ? `${activeProject.name} (${activeProject.path})`
-                    : t("popup.global_mode")
-                }
-              >
-                <FolderGit2 className="w-3 h-3 text-[var(--butter)] shrink-0" />
-                <span className="truncate max-w-[120px]">
-                  {activeProject ? activeProject.name : t("popup.no_project")}
-                </span>
-                <ChevronDown className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
-              </button>
-
-              {isProjectDropdownOpen && (
-                <>
+              <div className="flex items-center justify-end flex-wrap gap-1.5 min-w-0">
+                {redactionSummary && redactionSummary.total_masked > 0 && (
                   <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setIsProjectDropdownOpen(false)}
-                  />
-                  <div className="liquid-glass absolute right-0 top-full mt-1.5 w-60 z-40 rounded-xl bg-[var(--surface)] border border-[var(--border-strong)] shadow-xl p-1.5 flex flex-col gap-0.5 text-xs select-none animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-2 py-1 text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                      {t("popup.project_context_title")}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectProject(null)}
-                      className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer ${
-                        !activeProject
-                          ? "bg-[var(--surface-2)] text-[var(--text)] font-semibold"
-                          : "text-[var(--text-muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--text)]"
-                      }`}
-                    >
-                      <span className="text-xs">{t("popup.global_mode")}</span>
-                      {!activeProject && (
-                        <Check className="w-3.5 h-3.5 text-[var(--butter)] shrink-0" />
-                      )}
-                    </button>
-
-                    {availableProjects.length > 0 && (
-                      <div className="my-1 border-t border-[var(--border)]" />
-                    )}
-
-                    {availableProjects.map((p) => {
-                      const isSelected = activeProject?.id === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handleSelectProject(p.id)}
-                          className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer ${
-                            isSelected
-                              ? "bg-[var(--surface-2)] text-[var(--text)] font-semibold"
-                              : "text-[var(--text-muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--text)]"
-                          }`}
-                        >
-                          <div className="min-w-0 pr-2">
-                            <div className="text-xs truncate font-medium text-[var(--text)]">
-                              {p.name}
-                            </div>
-                            <div className="text-[10px] text-[var(--text-muted)] font-mono truncate">
-                              {p.path}
-                            </div>
-                          </div>
-                          {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-[var(--butter)] shrink-0" />
-                          )}
-                        </button>
-                      );
+                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-press)]/40 bg-[var(--butter)]/15 text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
+                    title={t("popup.privacy_shield_tooltip", {
+                      categories: redactionSummary.categories.join(", "),
                     })}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--butter-press)] shrink-0" />
+                    <span>
+                      {t("popup.privacy_shield", {
+                        count: redactionSummary.total_masked,
+                      })}
+                    </span>
                   </div>
-                </>
+                )}
+
+              {riskFlags.length > 0 && (
+                <div
+                  className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
+                  title={t("popup.risk_flags_tooltip", {
+                    flags: riskFlags.join(", "),
+                  })}
+                >
+                  <AlertTriangle className="w-3 h-3 text-[var(--warning)] shrink-0" />
+                  <span>{t("popup.risk_flags_warning")}</span>
+                </div>
+              )}
+
+              {state === "thinking" && (
+                <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
+                  <span className="flex items-center gap-0.5">
+                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse" />
+                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:150ms]" />
+                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:300ms]" />
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)] font-medium">
+                    {t("popup.state_thinking")}
+                  </span>
+                </div>
+              )}
+
+              {state === "error" && !isMissingModelConfigError(errorDetails) && (
+                <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--danger)] shrink-0" />
+                  <span className="text-[11px] text-[var(--text-muted)] font-medium">
+                    {t("popup.state_error")}
+                  </span>
+                </div>
               )}
             </div>
-
-            {state === "thinking" && (
-              <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
-                <span className="flex items-center gap-0.5">
-                  <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse" />
-                  <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:150ms]" />
-                  <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:300ms]" />
-                </span>
-                <span className="text-[11px] text-[var(--text-muted)] font-medium">
-                  {t("popup.state_thinking")}
-                </span>
-              </div>
-            )}
-
-            {state === "error" && !isMissingModelConfigError(errorDetails) && (
-              <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--danger)] shrink-0" />
-                <span className="text-[11px] text-[var(--text-muted)] font-medium">
-                  {t("popup.state_error")}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {activeProject && attachedFiles.length > 0 && (
-          <div className="flex flex-col gap-1.5 -mt-2">
-            <button
-              type="button"
-              onClick={() => setIsFilesDrawerOpen(!isFilesDrawerOpen)}
-              className="liquid-glass flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] bg-[var(--surface-2)]/60 hover:bg-[var(--surface-2)] border border-[var(--border)] px-2 py-0.5 rounded-lg w-fit transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
-              title={t("popup.files_attached_tooltip", {
-                files: attachedFiles.join(", "),
-              })}
-            >
-              <FileCode2 className="w-3 h-3 text-[var(--link)] shrink-0" />
-              <span>
-                {t("popup.files_attached", { count: attachedFiles.length })}
-              </span>
-              <ChevronDown
-                className={`w-2.5 h-2.5 text-[var(--text-muted)] transition-transform duration-150 ${
-                  isFilesDrawerOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {isFilesDrawerOpen && (
-              <div className="liquid-glass rounded-lg bg-[var(--surface-2)]/90 border border-[var(--border)] px-3 py-2.5 flex flex-col gap-1.5 text-[11px] font-mono leading-normal text-[var(--text-muted)] max-h-32 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-100">
-                {attachedFiles.map((file, idx) => (
-                  <div key={idx} className="flex items-center gap-2 min-h-[20px]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--link)] shrink-0" />
-                    <span className="truncate select-text leading-normal">{file}</span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
         {state === "ready" && (
           <div className="flex flex-col gap-4">
             {!hideMascot && (
-              <div className="flex flex-col items-center justify-center my-2 relative">
-                <Mascot state="idle" size={96} />
-                <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1" />
+              <div
+                data-tauri-drag-region
+                className="flex flex-col items-center justify-center my-2 relative"
+              >
+                <div className="pointer-events-none flex flex-col items-center">
+                  <Mascot state="idle" size={96} />
+                  <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1" />
+                </div>
               </div>
             )}
 
-            <div className="liquid-glass rounded-2xl bg-[var(--surface-2)]/40 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.04)] focus-within:border-[#F5D076]/65 dark:focus-within:border-[#F5D076]/65 focus-within:shadow-[0_2px_12px_-2px_rgba(245,208,118,0.18)] dark:focus-within:shadow-[0_2px_12px_-2px_rgba(245,208,118,0.18),inset_0_1px_0_rgba(255,255,255,0.04)] p-3.5 flex flex-col gap-1.5 max-h-[160px] transition-all duration-150">
+            <div className="liquid-glass rounded-2xl bg-[var(--surface-2)]/40 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.04)] p-3.5 flex flex-col gap-1.5 max-h-[160px]">
               <div className="flex items-center justify-between">
                 <span className="text-[9px] font-mono font-bold tracking-widest text-[var(--text-muted)] uppercase">
                   PROMPT
                 </span>
-                {promptText.trim().length > 0 && (
-                  <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                    {promptText.length} chars
-                  </span>
-                )}
               </div>
               <textarea
                 value={promptText}
@@ -854,11 +852,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Ctrl + Enter
-              </span>
-
+            <div className="flex items-center justify-end pt-1">
               <button
                 type="button"
                 onClick={handleStartSharpening}
@@ -920,11 +914,26 @@ export const PopupView: React.FC<PopupViewProps> = ({
                     +
                   </span>
                   <span className="leading-relaxed font-medium break-words whitespace-pre-wrap">
-                    {refinedPrompt}
+                    {outputPrompt}
                   </span>
                 </div>
               </div>
             </div>
+
+            {canKeepPlaceholders && (
+              <label
+                className="flex items-center gap-2 px-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors cursor-pointer select-none w-fit"
+                title={t("popup.keep_placeholders_tooltip")}
+              >
+                <input
+                  type="checkbox"
+                  checked={keepPlaceholders}
+                  onChange={(e) => setKeepPlaceholders(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-[var(--butter)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
+                />
+                <span>{t("popup.keep_placeholders")}</span>
+              </label>
+            )}
 
             {copiedFallback && (
               <div className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium">
@@ -991,10 +1000,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] px-1">
-              <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
-              <span>{t("popup.prompt_kept")}</span>
-            </div>
+            {renderPromptKeptRow()}
 
             <div className="flex items-center justify-between pt-1">
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -1015,9 +1021,14 @@ export const PopupView: React.FC<PopupViewProps> = ({
         {state === "error" && !isMissingModelConfigError(errorDetails) && (
           <div className="flex flex-col gap-3.5 animate-in fade-in duration-[var(--dur-ui)]">
             {!hideMascot && (
-              <div className="flex flex-col items-center justify-center my-1 relative">
-                <Mascot state="error" size={96} />
-                <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1 dozy-ground-shadow" />
+              <div
+                data-tauri-drag-region
+                className="flex flex-col items-center justify-center my-1 relative"
+              >
+                <div className="pointer-events-none flex flex-col items-center">
+                  <Mascot state="error" size={96} />
+                  <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1 dozy-ground-shadow" />
+                </div>
               </div>
             )}
 
@@ -1026,7 +1037,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 {t("popup.error_title")}
               </h3>
               <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-[290px]">
-                {t("popup.error_subtitle", { provider: activeProvider })}
+                {errorDescKey
+                  ? t(errorDescKey)
+                  : t("popup.error_subtitle", { provider: activeProvider })}
               </p>
             </div>
 
@@ -1049,10 +1062,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] px-1">
-              <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
-              <span>{t("popup.prompt_kept")}</span>
-            </div>
+            {renderPromptKeptRow()}
 
             <div className="flex items-center justify-between pt-1">
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -1080,6 +1090,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

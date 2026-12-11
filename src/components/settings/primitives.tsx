@@ -1,4 +1,5 @@
 import React from "react";
+import { Plus } from "lucide-react";
 
 /**
  * Shared building blocks for the redesigned Settings view.
@@ -253,34 +254,31 @@ export const StatusPill: React.FC<{
   );
 };
 
-/* ----------------------------------------------------------- CountBadge */
+/* --------------------------------------------------------- CountAddPill */
 
-/** Small monospace count pill (e.g. "2 / 3" with slot dots) for tier limits. */
-export const CountBadge: React.FC<{
+/** One rounded capsule: current item count on the left, a hairline divider, and a "+" add button on the right. */
+export const CountAddPill: React.FC<{
   count: number;
-  max: number;
-  dotActiveColor?: string;
-}> = ({ count, max, dotActiveColor = "var(--butter)" }) => (
-  <div className="liquid-glass inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--card-surface-recess)] border border-[var(--card-border)] select-none">
-    <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
-      {count}/{max}
+  onAdd: () => void;
+  addTitle: string;
+  addLabel: string;
+  disabled?: boolean;
+}> = ({ count, onAdd, addTitle, addLabel, disabled }) => (
+  <div className="liquid-glass inline-flex items-stretch h-8 rounded-full bg-[var(--card-surface-recess)] border border-[var(--card-border)] select-none">
+    <span className="flex items-center pl-3 pr-2.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+      {count}
     </span>
-    <div className="flex items-center gap-1">
-      {Array.from({ length: max }).map((_, i) => (
-        <span
-          key={i}
-          className="w-1.5 h-1.5 rounded-full transition-colors duration-[var(--dur-ui)]"
-          style={{
-            backgroundColor:
-              i < count ? dotActiveColor : "transparent",
-            border:
-              i < count
-                ? "none"
-                : "1px solid var(--card-border-strong)",
-          }}
-        />
-      ))}
-    </div>
+    <span aria-hidden="true" className="w-px my-1.5 bg-[var(--card-border)]" />
+    <button
+      type="button"
+      onClick={onAdd}
+      disabled={disabled}
+      title={addTitle}
+      aria-label={addLabel}
+      className="w-8 flex items-center justify-center rounded-r-full text-[var(--text)] hover:bg-[var(--butter)]/15 hover:text-[var(--gold-accent)] transition-[background-color,color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+    >
+      <Plus className="w-4 h-4 stroke-[2.2]" />
+    </button>
   </div>
 );
 

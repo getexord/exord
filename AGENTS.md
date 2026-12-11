@@ -25,9 +25,10 @@ Commands (from `package.json` and `src-tauri/Cargo.toml`):
 
 ## Product constraints (do not change without asking)
 
-- Windows 11 (x64) first (`Beta 0.1` / `v0.1.0` ships Windows installer only); Linux Wayland and macOS later. No X11 work.
-- No telemetry. Allowed network calls in `v0.1.0`: the provider API the user chose (including model listing) and signed update checks against GitHub Releases (`https://github.com/getexord/exord/releases/latest/download/latest.json`).
-- Beta 0.1 limits: up to 3 projects, 3 provider profiles, and 3 API keys per provider (no paid tier activation in `v0.1.0`).
+- Windows 11 (x64) first (`Beta 0.1` / `v0.1.1` ships Windows installer only); Linux Wayland and macOS later. No X11 work.
+- No telemetry. Allowed network calls in `v0.1.1`: the provider API the user chose (including model listing) and signed update checks against GitHub Releases (`https://github.com/getexord/exord/releases/latest/download/latest.json`).
+- No limits on projects, provider profiles or API keys per provider since `v0.1.1` (no paid tier activation; `get_license_tier` is kept for future use).
+- Pasting back restores the original values by default. `keep_placeholders_on_paste` (default `false`) and the per-prompt popup checkbox paste the masked candidates (`masked_candidates`) instead. Secrets are always masked before anything is sent to a provider.
 - Visual default: `Glass surfaces` (`glass_surfaces`) defaults to `false` on fresh installs.
 - API keys only in the OS credential store. Never in files or logs.
 - Never read `.env`, keys or other secret files. Masking of sensitive data is best-effort, never a guarantee.

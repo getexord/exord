@@ -92,6 +92,10 @@ pub struct SharpenResponse {
     #[serde(default = "default_recommended_variant")]
     pub recommended_variant: String,
     pub candidates: Vec<PromptCandidate>,
+    /// Candidates with redaction placeholders still in place (e.g. `[API_KEY_1]`).
+    /// Filled by the backend only when something was masked; empty otherwise.
+    #[serde(default)]
+    pub masked_candidates: Vec<PromptCandidate>,
     #[serde(default)]
     pub files_referenced: Vec<String>,
     #[serde(default)]

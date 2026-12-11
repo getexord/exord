@@ -1,6 +1,7 @@
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
@@ -63,26 +64,115 @@ pub fn mask_key(key: &str) -> String {
     }
 }
 
-pub fn get_index_for_service(service: &str) -> Vec<ApiKeyMetadata> {
-    let entry = match Entry::new(service, INDEX_USER) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
-    };
-    match entry.get_password() {
-        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
-        Err(_) => Vec::new(),
+/// Windows Credential Manager rejects blobs above 2560 bytes (1280 UTF-16 units for a
+/// password), so the key index is split into chunks well below that limit instead of
+/// living in one entry. Chunk 0 keeps the legacy `key_index_v1` name, so an index written
+/// by an older version is still read as-is.
+const INDEX_CHUNK_MAX_UNITS: usize = 1000;
+const INDEX_MAX_CHUNKS: usize = 256;
+const LABEL_MAX_CHARS: usize = 60;
+
+/// Serializes read-modify-write cycles on the index inside this process.
+static INDEX_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_index() -> std::sync::MutexGuard<'static, ()> {
+    INDEX_LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn index_chunk_user(chunk: usize) -> String {
+    if chunk == 0 {
+        INDEX_USER.to_string()
+    } else {
+        format!("{INDEX_USER}_{chunk}")
     }
 }
 
+/// Splits the index into JSON arrays that each fit into one credential entry.
+pub(crate) fn pack_index_chunks(index: &[ApiKeyMetadata]) -> Result<Vec<String>, String> {
+    let mut chunks: Vec<Vec<&ApiKeyMetadata>> = vec![Vec::new()];
+    let mut current_units = 2usize; // "[]"
+    for item in index {
+        let json = serde_json::to_string(item)
+            .map_err(|e| format!("Failed to serialize key index: {e}"))?;
+        let units = json.encode_utf16().count() + 1; // + separator
+        if units + 2 > INDEX_CHUNK_MAX_UNITS {
+            return Err("API key metadata is too long to store".to_string());
+        }
+        if current_units + units > INDEX_CHUNK_MAX_UNITS {
+            chunks.push(Vec::new());
+            current_units = 2;
+        }
+        if let Some(last) = chunks.last_mut() {
+            last.push(item);
+        }
+        current_units += units;
+    }
+    if chunks.len() > INDEX_MAX_CHUNKS {
+        return Err("Too many API keys to index".to_string());
+    }
+    chunks
+        .iter()
+        .map(|c| {
+            serde_json::to_string(c).map_err(|e| format!("Failed to serialize key index: {e}"))
+        })
+        .collect()
+}
+
+/// Reads the whole index. `Ok(empty)` when none exists yet; `Err` when an existing index
+/// cannot be read or parsed, so callers that modify it never overwrite it blindly.
+fn try_get_index_for_service(service: &str) -> Result<Vec<ApiKeyMetadata>, String> {
+    let mut all: Vec<ApiKeyMetadata> = Vec::new();
+    for chunk in 0..INDEX_MAX_CHUNKS {
+        let entry = Entry::new(service, &index_chunk_user(chunk))
+            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+        match entry.get_password() {
+            Ok(data) => {
+                let mut part: Vec<ApiKeyMetadata> = serde_json::from_str(&data)
+                    .map_err(|_| "The stored API key index is unreadable".to_string())?;
+                all.append(&mut part);
+            }
+            Err(keyring::Error::NoEntry) => break,
+            Err(e) => return Err(format!("Failed to read key index from keyring: {e}")),
+        }
+    }
+    Ok(all)
+}
+
+pub fn get_index_for_service(service: &str) -> Vec<ApiKeyMetadata> {
+    try_get_index_for_service(service).unwrap_or_default()
+}
+
 pub fn save_index_for_service(service: &str, index: &[ApiKeyMetadata]) -> Result<(), String> {
-    let entry = Entry::new(service, INDEX_USER)
-        .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
-    let data = serde_json::to_string(index)
-        .map_err(|e| format!("Failed to serialize key index: {e}"))?;
-    entry
-        .set_password(&data)
-        .map_err(|e| format!("Failed to save key index in keyring: {e}"))?;
+    let chunks = pack_index_chunks(index)?;
+    for (i, data) in chunks.iter().enumerate() {
+        let entry = Entry::new(service, &index_chunk_user(i))
+            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+        entry
+            .set_password(data)
+            .map_err(|e| format!("Failed to save key index in keyring: {e}"))?;
+    }
+    // Remove stale trailing chunks left over from a longer index.
+    for i in chunks.len()..INDEX_MAX_CHUNKS {
+        let entry = Entry::new(service, &index_chunk_user(i))
+            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+        match entry.delete_credential() {
+            Ok(()) => {}
+            Err(keyring::Error::NoEntry) => break,
+            Err(e) => return Err(format!("Failed to clean up key index: {e}")),
+        }
+    }
     Ok(())
+}
+
+/// Deletes every index chunk (used by test cleanup).
+#[cfg(test)]
+fn delete_index_for_service(service: &str) {
+    for i in 0..INDEX_MAX_CHUNKS {
+        match Entry::new(service, &index_chunk_user(i)).map(|e| e.delete_credential()) {
+            Ok(Ok(())) => {}
+            _ => break,
+        }
+    }
 }
 
 pub fn get_key_secret_for_service(service: &str, id: &str) -> Result<Zeroizing<String>, String> {
@@ -105,19 +195,9 @@ pub fn add_key_for_service(
         return Err("API key cannot be empty".to_string());
     }
 
-    let mut index = get_index_for_service(service);
-
-    // Enforce tier boundary: Free tier max 3 keys per provider, Pro unlimited
-    let tier = get_license_tier_for_service(service);
-    if tier == "free" {
-        let count = index
-            .iter()
-            .filter(|k| k.provider_id.eq_ignore_ascii_case(provider_id))
-            .count();
-        if count >= 3 {
-            return Err("Beta 0.1 supports a maximum of 3 keys per provider.".to_string());
-        }
-    }
+    let _guard = lock_index();
+    // Fails (instead of starting from an empty list) when the existing index is unreadable.
+    let mut index = try_get_index_for_service(service)?;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -126,6 +206,21 @@ pub fn add_key_for_service(
     let counter_val = COUNTER.fetch_add(1, Ordering::Relaxed);
     let id = format!("k_{}_{:04x}", now, counter_val);
     let masked = mask_key(trimmed);
+    let label = label
+        .map(|l| l.trim().chars().take(LABEL_MAX_CHARS).collect::<String>())
+        .filter(|l| !l.is_empty());
+
+    let meta = ApiKeyMetadata {
+        id: id.clone(),
+        provider_id: provider_id.to_string(),
+        masked,
+        label,
+        created_at: now,
+        status: KeyStatus::Untested,
+    };
+    index.push(meta.clone());
+    // Validate that the index fits before touching the credential store.
+    pack_index_chunks(&index)?;
 
     // Securely store the secret in OS credential store under key_secret::{id}
     let secret_entry = Entry::new(service, &format!("key_secret::{id}"))
@@ -134,33 +229,29 @@ pub fn add_key_for_service(
         .set_password(trimmed)
         .map_err(|e| format!("Failed to store secret in keyring: {e}"))?;
 
-    let meta = ApiKeyMetadata {
-        id,
-        provider_id: provider_id.to_string(),
-        masked,
-        label,
-        created_at: now,
-        status: KeyStatus::Untested,
-    };
-
-    index.push(meta.clone());
-    save_index_for_service(service, &index)?;
+    if let Err(e) = save_index_for_service(service, &index) {
+        // Roll back so no orphaned secret stays behind without an index entry.
+        let _ = secret_entry.delete_credential();
+        return Err(e);
+    }
 
     Ok(meta)
 }
 
 pub fn delete_key_by_id_for_service(service: &str, id: &str) -> Result<(), String> {
+    let _guard = lock_index();
+    let mut index = try_get_index_for_service(service)?;
     if let Ok(entry) = Entry::new(service, &format!("key_secret::{id}")) {
         let _ = entry.delete_credential();
     }
-    let mut index = get_index_for_service(service);
     index.retain(|item| item.id != id);
     save_index_for_service(service, &index)?;
     Ok(())
 }
 
 pub fn update_key_status_for_service(service: &str, id: &str, status: KeyStatus) -> Result<(), String> {
-    let mut index = get_index_for_service(service);
+    let _guard = lock_index();
+    let mut index = try_get_index_for_service(service)?;
     if let Some(item) = index.iter_mut().find(|k| k.id == id) {
         item.status = status;
         save_index_for_service(service, &index)?;
@@ -454,9 +545,7 @@ mod tests {
             for item in index {
                 let _ = delete_key_by_id_for_service(self.service, &item.id);
             }
-            if let Ok(entry) = Entry::new(self.service, INDEX_USER) {
-                let _ = entry.delete_credential();
-            }
+            delete_index_for_service(self.service);
             if let Ok(entry) = Entry::new(self.service, LICENSE_USER) {
                 let _ = entry.delete_credential();
             }
@@ -503,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn test_multi_key_pool_and_tier_limit() {
+    fn test_multi_key_pool_has_no_per_provider_limit() {
         let service = "xyz.getexord.app.test.multi";
         let _guard = KeyringCleanupGuard { service };
 
@@ -512,41 +601,112 @@ mod tests {
         for item in index {
             let _ = delete_key_by_id_for_service(service, &item.id);
         }
-        if let Ok(entry) = Entry::new(service, INDEX_USER) {
-            let _ = entry.delete_credential();
-        }
+        delete_index_for_service(service);
         if let Ok(entry) = Entry::new(service, LICENSE_USER) {
             let _ = entry.delete_credential();
         }
 
-        // Ensure free tier
+        // The free tier must not cap the number of keys per provider.
         set_license_tier_for_service(service, "free").unwrap();
 
-        // Add 3 keys for OpenAI
         let k1 = add_key_for_service(service, "openai", "sk-proj-key1234567890", None).unwrap();
         assert_eq!(k1.masked, "sk-p...7890");
         assert_eq!(k1.status, KeyStatus::Untested);
 
-        let _k2 = add_key_for_service(service, "openai", "sk-proj-key2234567890", None).unwrap();
-        let _k3 = add_key_for_service(service, "openai", "sk-proj-key3234567890", None).unwrap();
-
-        // 4th key on Free tier must fail
-        let k4_err = add_key_for_service(service, "openai", "sk-proj-key4234567890", None);
-        assert!(k4_err.is_err(), "4th key on free tier must be rejected");
+        for n in 2..=6 {
+            let secret = format!("sk-proj-key{n}234567890");
+            add_key_for_service(service, "openai", &secret, None)
+                .unwrap_or_else(|e| panic!("key #{n} on free tier must be accepted: {e}"));
+        }
+        let openai_count = get_index_for_service(service)
+            .iter()
+            .filter(|k| k.provider_id.eq_ignore_ascii_case("openai"))
+            .count();
+        assert_eq!(openai_count, 6, "all keys must be stored without a limit");
 
         // Secret retrieval
         let secret1 = get_key_secret_for_service(service, &k1.id).unwrap();
         assert_eq!(&*secret1, "sk-proj-key1234567890");
 
-        // Upgrade to Pro
-        set_license_tier_for_service(service, "pro").unwrap();
-        let k4_pro = add_key_for_service(service, "openai", "sk-proj-key4234567890", None);
-        assert!(k4_pro.is_ok(), "4th key on Pro tier must succeed");
-
         // Delete key
         delete_key_by_id_for_service(service, &k1.id).unwrap();
         let index = get_index_for_service(service);
         assert!(!index.iter().any(|k| k.id == k1.id));
+    }
+
+    fn sample_meta(i: usize, label: Option<&str>) -> ApiKeyMetadata {
+        ApiKeyMetadata {
+            id: format!("k_1765500000_{i:04x}"),
+            provider_id: "openrouter".to_string(),
+            masked: "sk-o...3f9a".to_string(),
+            label: label.map(str::to_string),
+            created_at: 1_765_500_000,
+            status: KeyStatus::Untested,
+        }
+    }
+
+    #[test]
+    fn test_pack_index_chunks_stay_below_credential_limit() {
+        let index: Vec<ApiKeyMetadata> = (0..200)
+            .map(|i| sample_meta(i, Some("Work key with a fairly long label")))
+            .collect();
+        let chunks = pack_index_chunks(&index).unwrap();
+        assert!(chunks.len() > 1, "a long index must be split");
+        let mut total = 0;
+        for chunk in &chunks {
+            // Windows stores passwords as UTF-16; the hard limit is 1280 units.
+            assert!(chunk.encode_utf16().count() <= INDEX_CHUNK_MAX_UNITS);
+            let part: Vec<ApiKeyMetadata> = serde_json::from_str(chunk).unwrap();
+            total += part.len();
+        }
+        assert_eq!(total, 200);
+    }
+
+    #[test]
+    fn test_pack_index_chunks_empty_and_oversized_entry() {
+        assert_eq!(pack_index_chunks(&[]).unwrap(), vec!["[]".to_string()]);
+        let huge = sample_meta(1, Some(&"x".repeat(INDEX_CHUNK_MAX_UNITS)));
+        assert!(pack_index_chunks(&[huge]).is_err());
+    }
+
+    #[test]
+    fn test_index_holds_more_than_nine_keys_and_survives_shrink() {
+        let service = "xyz.getexord.app.test.many";
+        let _guard = KeyringCleanupGuard { service };
+        delete_index_for_service(service);
+
+        let mut ids = Vec::new();
+        for n in 0..30 {
+            let secret = format!("sk-proj-many-key-{n:04}-1234567890");
+            let meta = add_key_for_service(service, "openrouter", &secret, Some(format!("key {n}")))
+                .unwrap_or_else(|e| panic!("key #{n} must be accepted: {e}"));
+            ids.push(meta.id);
+        }
+        assert_eq!(get_index_for_service(service).len(), 30);
+
+        for id in ids.iter().take(25) {
+            delete_key_by_id_for_service(service, id).unwrap();
+        }
+        let remaining = get_index_for_service(service);
+        assert_eq!(remaining.len(), 5);
+        assert!(remaining.iter().all(|k| ids[25..].contains(&k.id)));
+        // Stale trailing chunks are gone: the index re-reads identically.
+        assert_eq!(try_get_index_for_service(service).unwrap().len(), 5);
+    }
+
+    #[test]
+    fn test_unreadable_index_is_not_overwritten() {
+        let service = "xyz.getexord.app.test.corrupt";
+        let _guard = KeyringCleanupGuard { service };
+        delete_index_for_service(service);
+
+        Entry::new(service, INDEX_USER)
+            .unwrap()
+            .set_password("{not json")
+            .unwrap();
+        assert!(add_key_for_service(service, "openai", "sk-proj-key1234567890", None).is_err());
+        let raw = Entry::new(service, INDEX_USER).unwrap().get_password().unwrap();
+        assert_eq!(raw, "{not json", "a corrupt index must be left untouched");
     }
 
     #[test]

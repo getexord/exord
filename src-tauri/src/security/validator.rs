@@ -131,6 +131,7 @@ mod tests {
                 id: "balanced".to_string(),
                 prompt: prompt.to_string(),
             }],
+            masked_candidates: vec![],
             files_referenced: vec![],
             assumptions: vec![],
             unverified: vec![],

@@ -220,7 +220,7 @@ pub fn position_popup_near_cursor(window: &tauri::WebviewWindow) {
         let (popup_width, popup_height) = if let Ok(size) = window.outer_size() {
             (size.width as f64 / scale, size.height as f64 / scale)
         } else {
-            (412.0, 500.0)
+            (458.0, 500.0)
         };
 
         let pos = calculate_popup_position(cursor_x, cursor_y, popup_width, popup_height, work);

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Exord",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "xyz.getexord.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -32,7 +32,7 @@
         "label": "popup",
         "title": "Exord",
         "url": "index.html#popup",
-        "width": 412,
+        "width": 458,
         "height": 500,
         "resizable": false,
         "decorations": false,

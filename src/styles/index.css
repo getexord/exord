@@ -138,6 +138,22 @@
     backdrop-filter: blur(24px) saturate(150%);
   }
 
+  /* Popup icon rail buttons: small glass chip (blur, 1px top highlight, soft
+     rim) for hover and active states. Glass off keeps the solid classes. */
+  [data-glass="on"] .glass-rail-btn:hover {
+    background: var(--glass-rail-fill-hover);
+    border-color: var(--glass-border);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+  }
+  [data-glass="on"] .glass-rail-btn[aria-pressed="true"] {
+    background: var(--glass-rail-fill);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-rail-shadow);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+  }
+
   /* Preserve warm gold active-state borders underneath the glass rim. */
   [data-glass="on"] .liquid-glass[class*="provider-active-border"] {
     border-color: var(--provider-active-border);

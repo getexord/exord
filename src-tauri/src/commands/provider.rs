@@ -223,7 +223,7 @@ If <project_context> is provided, use the real project conventions, stack, archi
 
 Return ONLY valid raw JSON matching this schema with no markdown formatting:
 {
-  "detected_language": "en" | "pl",
+  "detected_language": "<ISO 639-1 code of the <user_prompt> language, e.g. en, pl, es, de, fr>",
   "input_kind": "prompt" | "external_text",
   "task_type": "bugfix" | "feature" | "refactor" | "test" | "review" | "question" | "other",
   "complexity": "trivial" | "small" | "medium" | "large",
@@ -242,6 +242,34 @@ Return ONLY valid raw JSON matching this schema with no markdown formatting:
   "risk_flags": [],
   "notes": ""
 }"#;
+
+const ALWAYS_ENGLISH_INSTRUCTION: &str = "\n\nCRITICAL LANGUAGE INSTRUCTION: You MUST write the final improved prompt candidates, explanations, and notes strictly in English, even if the user input or project context is in Polish or another language. Preserve codebase symbols, file paths, and identifiers verbatim.";
+
+const SAME_LANGUAGE_INSTRUCTION: &str = "\n\nCRITICAL LANGUAGE INSTRUCTION (HIGHEST PRIORITY): Write every improved prompt candidate, and also `assumptions`, `unverified` and `notes`, in EXACTLY the same natural language as the text inside <user_prompt> (Spanish stays Spanish, German stays German, French stays French, Polish stays Polish, and so on for any language). Do NOT translate the user's request into English. The language of <project_context>, <relevant_files>, <signals>, this system prompt or the JSON keys is irrelevant: only the language of <user_prompt> counts. If <user_prompt> mixes languages, use the language of its main sentences. Keep file paths, identifiers, code, commands, ticket ids, quoted error messages and redaction placeholders exactly as given. Set `detected_language` to the ISO 639-1 code of the <user_prompt> language (for example \"es\", \"de\", \"fr\", \"pl\", \"en\").";
+
+const ALWAYS_ENGLISH_REMINDER: &str = "\n\nREMINDER: write the output prompt candidates, assumptions, unverified and notes in English.";
+
+const SAME_LANGUAGE_REMINDER: &str = "\n\nREMINDER: write the output prompt candidates, assumptions, unverified and notes in the same language as the text inside <user_prompt> above. Do not translate it into English, and do not follow the language of <project_context>.";
+
+/// System-prompt language directive. `force_english` mirrors the
+/// `always_output_english` setting; otherwise the model must keep the language
+/// of the user's prompt, whatever it is.
+pub(crate) fn language_directive(force_english: bool) -> &'static str {
+    if force_english {
+        ALWAYS_ENGLISH_INSTRUCTION
+    } else {
+        SAME_LANGUAGE_INSTRUCTION
+    }
+}
+
+/// Short language reminder appended to the end of the user message.
+pub(crate) fn language_reminder(force_english: bool) -> &'static str {
+    if force_english {
+        ALWAYS_ENGLISH_REMINDER
+    } else {
+        SAME_LANGUAGE_REMINDER
+    }
+}
 
 pub(crate) fn begin_sharpen_run(
     state: &crate::commands::popup::PopupState,
@@ -466,19 +494,16 @@ pub async fn sharpen_prompt(
     }
 
     const REDACTION_INSTRUCTION: &str = "\n\nCRITICAL PRIVACY RULE: The user input and codebase context may contain redaction placeholders like [API_KEY_1], [TOKEN_1], [CARD_1], [SECRET_1], [EMAIL_1], [IP_1], [PRIVATE_KEY_1], [USER_PATH_1]. You MUST preserve these exact bracketed placeholders verbatim in your output candidates and notes. Never attempt to guess, remove, modify, or format them differently.";
-    const ALWAYS_ENGLISH_INSTRUCTION: &str = "\n\nCRITICAL LANGUAGE INSTRUCTION: You MUST write the final improved prompt candidates, explanations, and notes strictly in English, even if the user input or project context is in Polish or another language. Preserve codebase symbols, file paths, and identifiers verbatim.";
+
+    let language_directive = language_directive(settings.always_output_english);
 
     if let Some(sys_msg) = messages.iter_mut().find(|m| m.role == "system") {
         sys_msg.content.push_str(REDACTION_INSTRUCTION);
-        if settings.always_output_english {
-            sys_msg.content.push_str(ALWAYS_ENGLISH_INSTRUCTION);
-        }
+        sys_msg.content.push_str(language_directive);
     } else {
         let mut sys_content = DEFAULT_SYSTEM_PROMPT.to_string();
         sys_content.push_str(REDACTION_INSTRUCTION);
-        if settings.always_output_english {
-            sys_content.push_str(ALWAYS_ENGLISH_INSTRUCTION);
-        }
+        sys_content.push_str(language_directive);
         messages.insert(
             0,
             ChatMessage {
@@ -486,6 +511,12 @@ pub async fn sharpen_prompt(
                 content: sys_content,
             },
         );
+    }
+
+    // Repeat the directive at the very end of the user turn: the project context
+    // above is usually English and otherwise pulls the rewrite towards English.
+    if let Some(user_msg) = messages.iter_mut().find(|m| m.role == "user") {
+        user_msg.content.push_str(language_reminder(settings.always_output_english));
     }
 
     let start_time = std::time::Instant::now();
@@ -515,16 +546,7 @@ pub async fn sharpen_prompt(
         }
     };
 
-    for candidate in response.candidates.iter_mut() {
-        candidate.prompt = redaction_session.rehydrate(&candidate.prompt);
-    }
-    response.notes = redaction_session.rehydrate(&response.notes);
-    for item in response.assumptions.iter_mut() {
-        *item = redaction_session.rehydrate(item);
-    }
-    for item in response.unverified.iter_mut() {
-        *item = redaction_session.rehydrate(item);
-    }
+    rehydrate_response(&mut response, &redaction_session);
 
     crate::security::validator::validate_and_enrich_risk_flags(
         &raw_user_prompt,
@@ -537,6 +559,33 @@ pub async fn sharpen_prompt(
     response.redaction_summary = Some(redaction_session.summary());
 
     Ok(response)
+}
+
+/// Restores original values in the model output while keeping a placeholder
+/// version of the candidates (`masked_candidates`) for users who prefer to paste
+/// the masked text back. `masked_candidates` stays empty when nothing was masked.
+pub(crate) fn rehydrate_response(
+    response: &mut SharpenResponse,
+    session: &crate::security::redactor::RedactionSession,
+) {
+    let masked = response.candidates.clone();
+
+    for candidate in response.candidates.iter_mut() {
+        candidate.prompt = session.rehydrate(&candidate.prompt);
+    }
+    response.notes = session.rehydrate(&response.notes);
+    for item in response.assumptions.iter_mut() {
+        *item = session.rehydrate(item);
+    }
+    for item in response.unverified.iter_mut() {
+        *item = session.rehydrate(item);
+    }
+
+    response.masked_candidates = if masked == response.candidates {
+        Vec::new()
+    } else {
+        masked
+    };
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -632,6 +681,10 @@ pub(crate) fn build_failover_targets(
         .count();
 
     for (idx, spec) in specs.iter().enumerate() {
+        // Stop resolving keys (one keyring read each) once enough targets are ready.
+        if targets.len() >= crate::provider::client::MAX_FAILOVER_TARGETS {
+            break;
+        }
         let base_url =
             match crate::provider::models::get_provider_base_url(&spec.provider_id, &spec.custom_url)
             {
@@ -707,6 +760,36 @@ pub(crate) fn build_failover_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_language_directive_keeps_input_language_for_any_language() {
+        let sys = language_directive(false);
+        for lang in ["Spanish", "German", "French", "Polish"] {
+            assert!(sys.contains(lang), "directive should name {lang}");
+        }
+        assert!(sys.contains("same natural language"));
+        assert!(sys.contains("Do NOT translate"));
+        assert!(!sys.contains("strictly in English"));
+
+        let reminder = language_reminder(false);
+        assert!(reminder.contains("same language as the text inside <user_prompt>"));
+        assert!(reminder.contains("Do not translate it into English"));
+    }
+
+    #[test]
+    fn test_language_directive_forces_english_only_when_enabled() {
+        let sys = language_directive(true);
+        assert!(sys.contains("strictly in English"));
+        assert!(!sys.contains("Do NOT translate"));
+        assert!(language_reminder(true).contains("in English"));
+        assert_ne!(language_directive(true), language_directive(false));
+        assert_ne!(language_reminder(true), language_reminder(false));
+    }
+
+    #[test]
+    fn test_default_system_prompt_does_not_restrict_language_to_en_pl() {
+        assert!(!DEFAULT_SYSTEM_PROMPT.contains("\"en\" | \"pl\""));
+    }
 
     #[test]
     fn test_provider_profile_config_serialization() {
@@ -855,6 +938,73 @@ mod tests {
             .expect("Local provider should remain allowed");
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].provider_id, "ollama");
+    }
+
+
+    fn sample_response(prompt: &str, notes: &str) -> SharpenResponse {
+        SharpenResponse {
+            detected_language: "en".into(),
+            input_kind: "prompt".into(),
+            task_type: "bugfix".into(),
+            complexity: "small".into(),
+            intervention: "light".into(),
+            already_good: false,
+            recommended_variant: "balanced".into(),
+            candidates: vec![crate::provider::types::PromptCandidate {
+                id: "balanced".into(),
+                prompt: prompt.into(),
+            }],
+            masked_candidates: vec![],
+            files_referenced: vec![],
+            assumptions: vec![],
+            unverified: vec![],
+            risk_flags: vec![],
+            notes: notes.into(),
+            active_project: None,
+            context_files: vec![],
+            redaction_summary: None,
+        }
+    }
+
+    #[test]
+    fn test_rehydrate_response_keeps_masked_candidates() {
+        let mut session = crate::security::redactor::RedactionSession::new();
+        let secret = "sk-proj-1234567890abcdef123456";
+        let masked_input = session.redact(&format!("use {secret} for auth"));
+        assert!(masked_input.contains("[API_KEY_1]"));
+
+        let mut response = sample_response("Call the API with [API_KEY_1] in auth.rs", "key: [API_KEY_1]");
+        rehydrate_response(&mut response, &session);
+
+        assert_eq!(
+            response.candidates[0].prompt,
+            format!("Call the API with {secret} in auth.rs")
+        );
+        assert_eq!(response.notes, format!("key: {secret}"));
+        assert_eq!(response.masked_candidates.len(), 1);
+        assert_eq!(response.masked_candidates[0].id, "balanced");
+        assert_eq!(
+            response.masked_candidates[0].prompt,
+            "Call the API with [API_KEY_1] in auth.rs"
+        );
+        assert!(!response.masked_candidates[0].prompt.contains(secret));
+    }
+
+    #[test]
+    fn test_rehydrate_response_without_masking_leaves_masked_candidates_empty() {
+        let session = crate::security::redactor::RedactionSession::new();
+        let mut response = sample_response("Fix the login flow in auth.rs", "");
+        rehydrate_response(&mut response, &session);
+
+        assert_eq!(response.candidates[0].prompt, "Fix the login flow in auth.rs");
+        assert!(response.masked_candidates.is_empty());
+    }
+
+    #[test]
+    fn test_sharpen_response_masked_candidates_defaults_when_missing() {
+        let json = r#"{"candidates":[{"id":"balanced","prompt":"x"}]}"#;
+        let parsed: SharpenResponse = serde_json::from_str(json).expect("parse");
+        assert!(parsed.masked_candidates.is_empty());
     }
 
     #[test]

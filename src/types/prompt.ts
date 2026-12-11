@@ -17,6 +17,8 @@ export interface SharpenResponse {
   already_good: boolean;
   recommended_variant: string;
   candidates: PromptCandidate[];
+  /** Candidates with redaction placeholders kept; empty when nothing was masked. */
+  masked_candidates?: PromptCandidate[];
   files_referenced: string[];
   assumptions: string[];
   unverified: string[];

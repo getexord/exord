@@ -175,11 +175,11 @@ If `variants` is `1`, return only the candidate named in `recommended_variant`. 
 
 ## Language
 
-- If `output_language` is `same`, write the improved prompts in the language of `<user_prompt>`. If that text mixes languages, use the language of its main sentences.
+- If `output_language` is `same`, write the improved prompts in EXACTLY the language of `<user_prompt>` (Spanish stays Spanish, German stays German, French stays French, Polish stays Polish, any other language likewise). Never translate the request into English. The language of `<project_context>`, `<relevant_files>`, `<signals>` or these instructions is irrelevant: only `<user_prompt>` counts. If that text mixes languages, use the language of its main sentences.
 - If `output_language` is `english`, write the improved prompts in English.
 - In both cases keep paths, identifiers, code, commands, ticket ids and quoted error messages exactly as given.
 - Write `assumptions`, `unverified` and `notes` in the same language as the improved prompts.
-- Set `detected_language` to the language of `<user_prompt>` (for example `pl`, `en`).
+- Set `detected_language` to the ISO 639-1 code of the language of `<user_prompt>` (for example `pl`, `en`, `es`, `de`, `fr`).
 
 ## Format of the improved prompt
 

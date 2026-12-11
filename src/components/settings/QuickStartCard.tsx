@@ -4,8 +4,6 @@ import {
   Check,
   KeyRound,
   Cpu,
-  FolderGit2,
-  Sparkles,
   ArrowRight,
   Globe,
 } from "lucide-react";
@@ -86,13 +84,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
       <div className="w-full max-w-[560px] flex flex-col items-center gap-6 settings-enter">
         {/* Header: subtle brand mark + title + short 2-sentence intro */}
         <div className="flex flex-col items-center text-center gap-3">
-          {hideMascot ? (
-            <div className="w-16 h-16 rounded-2xl bg-[var(--card-surface)] border border-[var(--card-border)] flex items-center justify-center text-[var(--keycap-trigger-text)] shadow-sm">
-              <Sparkles className="w-7 h-7" />
-            </div>
-          ) : (
-            <Mascot state="idle" size={64} />
-          )}
+          {!hideMascot && <Mascot state="idle" size={64} />}
 
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[22px] font-semibold text-[var(--text)] tracking-tight leading-tight">
@@ -229,9 +221,8 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
             <button
               type="button"
               onClick={onAddProject}
-              className="liquid-glass rounded-full px-3.5 py-1.5 text-[11px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] active:scale-[0.98] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="liquid-glass rounded-full px-4 text-[11px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] active:scale-[0.98] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] inline-flex items-center justify-center h-8 shrink-0 whitespace-nowrap"
             >
-              <FolderGit2 className="w-3.5 h-3.5" />
               <span>{t("onboarding.step2_action")}</span>
             </button>
           </div>
@@ -255,9 +246,8 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
             <button
               type="button"
               onClick={onTestShortcut}
-              className="liquid-glass rounded-full px-3.5 py-1.5 text-[11px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] active:scale-[0.98] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="liquid-glass rounded-full px-4 text-[11px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] active:scale-[0.98] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] inline-flex items-center justify-center h-8 shrink-0 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5" />
               <span>{t("onboarding.step3_action")}</span>
             </button>
           </div>

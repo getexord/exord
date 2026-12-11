@@ -1,6 +1,6 @@
 [package]
 name = "exord"
-version = "0.1.0"
+version = "0.1.1"
 description = "Sharper prompts with local project context"
 authors = ["Exord Contributors"]
 edition = "2021"

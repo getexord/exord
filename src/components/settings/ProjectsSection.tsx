@@ -8,14 +8,13 @@ import {
   Trash2,
   AlertCircle,
   FolderOpen,
-  Plus,
   X,
 } from "lucide-react";
 import { ProjectScanPreview, RegisteredProject } from "../../types/project";
 import { AppSettings } from "../../types/settings";
 import { BlockingPrivacyPreviewModal } from "../projects/BlockingPrivacyPreviewModal";
 import { StartPromptEditorModal } from "../projects/StartPromptEditorModal";
-import { SectionHeader, CountBadge, IconButton } from "./primitives";
+import { SectionHeader, CountAddPill } from "./primitives";
 
 interface ProjectsSectionProps {
   settings: AppSettings;
@@ -34,7 +33,6 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
-  const [licenseTier, setLicenseTier] = useState<string>("free");
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -52,12 +50,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [projList, tier] = await Promise.all([
-        invoke<RegisteredProject[]>("get_projects"),
-        invoke<string>("get_license_tier").catch(() => "free"),
-      ]);
+      const projList = await invoke<RegisteredProject[]>("get_projects");
       setProjects(projList);
-      setLicenseTier(tier);
       onProjectsCountChange?.(projList.length);
       setErrorMsg(null);
     } catch (err) {
@@ -72,11 +66,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     loadData();
   }, [loadData]);
 
-  const isFreeTier = licenseTier === "free";
-  const isLimitReached = isFreeTier && projects.length >= 3;
-
   const handleAddProject = useCallback(async () => {
-    if (isLimitReached) return;
     setErrorMsg(null);
     try {
       const selectedPath = await invoke<string | null>("pick_project_folder");
@@ -94,28 +84,22 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     } finally {
       setScanning(false);
     }
-  }, [isLimitReached]);
+  }, []);
 
   useEffect(() => {
     if (!triggerAddProjectNonce || loading) return;
     if (triggerAddProjectNonce === handledAddNonceRef.current) return;
     handledAddNonceRef.current = triggerAddProjectNonce;
     onAddProjectTriggered?.();
-    if (isLimitReached) {
-      setErrorMsg(t("projects.limit_warning"));
-      return;
-    }
     if (!scanning) {
       void handleAddProject();
     }
   }, [
     triggerAddProjectNonce,
     loading,
-    isLimitReached,
     scanning,
     onAddProjectTriggered,
     handleAddProject,
-    t,
   ]);
 
   const handleRescanProject = async (proj: RegisteredProject) => {
@@ -252,20 +236,13 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         description={t("settings.projects.subtitle")}
         actions={
           <>
-            <CountBadge count={projects.length} max={3} />
-            <IconButton
-              variant="primary"
-              onClick={handleAddProject}
-              disabled={isLimitReached || scanning}
-              title={
-                isLimitReached
-                  ? t("projects.limit_warning")
-                  : t("projects.add_project")
-              }
-              aria-label={t("projects.add_project")}
-            >
-              <Plus className="w-4 h-4 stroke-[2.2]" />
-            </IconButton>
+            <CountAddPill
+              count={projects.length}
+              onAdd={handleAddProject}
+              disabled={scanning}
+              addTitle={t("projects.add_project")}
+              addLabel={t("projects.add_project")}
+            />
           </>
         }
       />

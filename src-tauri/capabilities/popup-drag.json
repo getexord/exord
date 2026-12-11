@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "popup-drag",
+  "description": "Lets the borderless popup window be moved by dragging its background (data-tauri-drag-region).",
+  "windows": ["popup"],
+  "permissions": [
+    "core:window:allow-start-dragging"
+  ]
+}

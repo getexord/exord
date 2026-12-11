@@ -20,7 +20,8 @@ import { ModelCombobox } from "../ui/ModelCombobox";
 import { AppSettings } from "../../types/settings";
 import { ApiKeyMetadata } from "../../types/keyring";
 import { PROVIDERS, getProvider, inferProviderId } from "../../data/providers";
-import { SectionHeader, CountBadge, IconButton } from "./primitives";
+import { classifyProviderError } from "../../utils/providerErrors";
+import { SectionHeader, CountAddPill } from "./primitives";
 
 export interface ProviderProfile {
   id: string;
@@ -93,6 +94,16 @@ interface ProviderSectionProps {
   modalOnly?: boolean;
 }
 
+const TEST_ERROR_KEYS: Record<string, string> = {
+  unauthorized: "settings.provider.test_error_unauthorized",
+  payment: "settings.provider.test_error_payment",
+  forbidden: "settings.provider.test_error_forbidden",
+  rate_limited: "settings.provider.test_error_rate_limited",
+  timeout: "settings.provider.test_error_timeout",
+  network: "settings.provider.test_error_network",
+  no_key: "settings.provider.test_error_no_key",
+};
+
 function dedupeModels(list: Array<string | null | undefined>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -133,7 +144,6 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
   const lastQuickStartNonceRef = useRef<number>(0);
   const [keyringKeys, setKeyringKeys] = useState<ApiKeyMetadata[]>([]);
   const savedProfilesRef = useRef<ProviderProfile[]>([]);
-  const [tier, setTier] = useState<string>("free");
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
 
@@ -152,6 +162,7 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
 
   const providerDropdownRef = useRef<HTMLDivElement>(null);
   const modalContentRef = useRef<HTMLDivElement>(null);
+  const testSeqRef = useRef<number>(0);
 
   const refreshKeyringKeys = async () => {
     try {
@@ -162,15 +173,6 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
       return [];
     }
   };
-
-  useEffect(() => {
-    invoke<string>("get_license_tier")
-      .then(setTier)
-      .catch(() => setTier("free"));
-  }, []);
-
-  const isFreeTier = tier === "free";
-  const isLimitReached = isFreeTier && profiles.length >= 3;
 
   useEffect(() => {
     let isMounted = true;
@@ -403,8 +405,6 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
   const isTestDisabled = isKeyMissing || modalTesting;
 
   const openAddModalWithProvider = (providerId: string) => {
-    if (isLimitReached) return;
-
     setEditingProfileId(null);
     setModalProviderId(providerId);
     setModalCustomUrl("");
@@ -428,14 +428,10 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
     if (!quickStartRequest || !profilesLoaded) return;
     if (quickStartRequest.nonce === lastQuickStartNonceRef.current) return;
     lastQuickStartNonceRef.current = quickStartRequest.nonce;
-    if (!isLimitReached) {
-      setModalOnlyError(null);
-      openAddModalWithProvider(quickStartRequest.providerId);
-    } else if (modalOnly) {
-      setModalOnlyError(t("settings.provider.limit_reached"));
-    }
+    setModalOnlyError(null);
+    openAddModalWithProvider(quickStartRequest.providerId);
     onQuickStartHandled?.();
-  }, [quickStartRequest, profilesLoaded, isLimitReached, modalOnly, onQuickStartHandled, t]);
+  }, [quickStartRequest, profilesLoaded, onQuickStartHandled]);
 
   const handleOpenAddModal = () => {
     openAddModalWithProvider("openrouter");
@@ -457,6 +453,7 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
   };
 
   const handleCloseModal = () => {
+    testSeqRef.current += 1;
     setIsModalOpen(false);
     setEditingProfileId(null);
     setModalKey("");
@@ -482,9 +479,23 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
     }
   };
 
+  // The test result stays visible until the user changes a field that affects it.
+  useEffect(() => {
+    testSeqRef.current += 1;
+    setModalTestResult(null);
+    setModalTesting(false);
+  }, [modalProviderId, modalCustomUrl, modalKey]);
+
+  const describeTestError = (err: unknown): string => {
+    const raw = typeof err === "string" ? err : (err as Error)?.message || String(err);
+    const key = TEST_ERROR_KEYS[classifyProviderError(raw)];
+    return key ? t(key) : raw;
+  };
+
   const handleTestModalConnection = async () => {
     if (isTestDisabled) return;
 
+    const seq = ++testSeqRef.current;
     setModalTesting(true);
     setModalTestResult(null);
 
@@ -495,25 +506,27 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
         customUrl: modalProviderId === "custom" ? modalCustomUrl.trim() : undefined,
         profileId: editingProfileId || undefined,
       });
+      if (seq !== testSeqRef.current) return;
       setModalTestResult({
         success: true,
         msg: t("settings.keyring.test_success"),
       });
       setModelRefreshTrigger(Date.now());
     } catch (err: unknown) {
+      if (seq !== testSeqRef.current) return;
       setModalTestResult({
         success: false,
-        msg: String(err),
+        msg: describeTestError(err),
       });
     } finally {
-      setModalTesting(false);
-      setTimeout(() => setModalTestResult(null), 5000);
+      if (seq === testSeqRef.current) {
+        setModalTesting(false);
+      }
     }
   };
 
   const handleSaveModal = async () => {
     if (isSaveDisabled) return;
-    if (!editingProfileId && isLimitReached) return;
 
     const def = getProvider(modalProviderId) ?? PROVIDERS[0];
     const targetProfileId = editingProfileId || `profile_${modalProviderId}_${Date.now()}`;
@@ -573,21 +586,6 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
             })
           : [];
 
-        const targetScopeKeys = keyringKeys.filter(
-          (k) => k.provider_id.toLowerCase() === targetScopeLower
-        );
-        const preDeletedIds = new Set<string>();
-        if (targetScopeKeys.length >= 3) {
-          const supersededInTarget = supersededKeys.filter(
-            (k) => k.provider_id.toLowerCase() === targetScopeLower
-          );
-          const toFree = Math.min(supersededInTarget.length, targetScopeKeys.length - 2);
-          for (let i = 0; i < toFree; i++) {
-            await invoke("delete_api_key_by_id", { id: supersededInTarget[i].id }).catch(() => {});
-            preDeletedIds.add(supersededInTarget[i].id);
-          }
-        }
-
         const added = await invoke<ApiKeyMetadata>("add_api_key", {
           providerId: targetKeyScope,
           key: modalKey.trim(),
@@ -597,7 +595,7 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
         savedKeyId = added.id;
 
         for (const k of supersededKeys) {
-          if (k.id !== added.id && !preDeletedIds.has(k.id)) {
+          if (k.id !== added.id) {
             await invoke("delete_api_key_by_id", { id: k.id }).catch(() => {});
           }
         }
@@ -853,23 +851,15 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
         <div className="flex flex-col gap-5 settings-stagger">
           <SectionHeader
             title={t("settings.provider.title")}
-        description={t("settings.provider.subtitle_slot_limit")}
+        description={t("settings.provider.subtitle")}
         actions={
           <>
-            <CountBadge count={profiles.length} max={3} />
-            <IconButton
-              variant="primary"
-              onClick={handleOpenAddModal}
-              disabled={isLimitReached}
-              title={
-                isLimitReached
-                  ? t("settings.provider.limit_reached")
-                  : t("settings.provider.add_provider_title")
-              }
-              aria-label={t("settings.provider.add_provider_title")}
-            >
-              <Plus className="w-4 h-4 stroke-[2.2]" />
-            </IconButton>
+            <CountAddPill
+              count={profiles.length}
+              onAdd={handleOpenAddModal}
+              addTitle={t("settings.provider.add_provider_title")}
+              addLabel={t("settings.provider.add_provider_title")}
+            />
           </>
         }
       />
@@ -1206,17 +1196,15 @@ export const ProviderSection: React.FC<ProviderSectionProps> = ({
             <div className="flex flex-col gap-2 pt-3 border-t border-[var(--hairline)] mt-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  {modalDef.requiresKey && (
-                    <button
-                      type="button"
-                      onClick={handleTestModalConnection}
-                      disabled={isTestDisabled}
-                      className="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded"
-                    >
-                      {modalTesting && <RefreshCw className="w-3 h-3 animate-spin" />}
-                      <span>{t("settings.provider.test_connection")}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleTestModalConnection}
+                    disabled={isTestDisabled}
+                    className="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded"
+                  >
+                    {modalTesting && <RefreshCw className="w-3 h-3 animate-spin" />}
+                    <span>{t("settings.provider.test_connection")}</span>
+                  </button>
 
                   {modalTestResult && (
                     <span

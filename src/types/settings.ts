@@ -21,4 +21,6 @@ export interface AppSettings {
   hide_mascot?: boolean;
   shortcut?: string;
   glass_surfaces?: boolean;
+  /** Paste back with redaction placeholders instead of original values (default false). */
+  keep_placeholders_on_paste?: boolean;
 }

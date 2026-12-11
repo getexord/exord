@@ -23,6 +23,9 @@ export interface ModelComboboxProps {
 
 const sessionModelCache = new Map<string, string[]>();
 
+/** Wait for typing to pause before using an API key typed in a form to list models. */
+const API_KEY_DEBOUNCE_MS = 800;
+
 function parseErrorCode(err: unknown): string {
   if (typeof err === "object" && err !== null && "code" in err) {
     return String((err as { code: unknown }).code);
@@ -58,6 +61,20 @@ export const ModelCombobox: React.FC<ModelComboboxProps> = ({
   const onModelsLoadedRef = useRef(onModelsLoaded);
   onModelsLoadedRef.current = onModelsLoaded;
   const fetchSeqRef = useRef(0);
+
+  // A key being typed must not be sent to the provider on every keystroke, and a key
+  // typed for one provider must never be used for another one while the debounce runs.
+  const keyScope = `${providerId}|${profileId || ""}`;
+  const [debounced, setDebounced] = useState({ scope: keyScope, key: apiKey });
+  useEffect(() => {
+    if (debounced.scope === keyScope && debounced.key === apiKey) return;
+    const timer = window.setTimeout(
+      () => setDebounced({ scope: keyScope, key: apiKey }),
+      API_KEY_DEBOUNCE_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [apiKey, keyScope, debounced]);
+  const effectiveApiKey = apiKey && debounced.scope === keyScope ? debounced.key : undefined;
 
   const cacheKey = `${providerId}::${providerId === "custom" ? `${profileId || ""}::${(customUrl || "").trim()}` : ""}`;
 
@@ -98,7 +115,7 @@ export const ModelCombobox: React.FC<ModelComboboxProps> = ({
       const res = await invoke<string[]>("list_models", {
         providerId,
         customUrl: providerId === "custom" ? (customUrl || "").trim() || null : null,
-        apiKey: apiKey?.trim() || null,
+        apiKey: effectiveApiKey?.trim() || null,
         profileId: profileId || null,
       });
       if (seq !== fetchSeqRef.current) return;
@@ -115,7 +132,7 @@ export const ModelCombobox: React.FC<ModelComboboxProps> = ({
         setLoading(false);
       }
     }
-  }, [providerId, profileId, customUrl, apiKey, cacheKey]);
+  }, [providerId, profileId, customUrl, effectiveApiKey, cacheKey]);
 
   useEffect(() => {
     fetchModels(false);

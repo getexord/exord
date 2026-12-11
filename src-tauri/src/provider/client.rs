@@ -701,10 +701,35 @@ impl ProviderClient {
     }
 }
 
+/// Upper bound on providers tried for one request, however many profiles exist.
+pub const MAX_FAILOVER_TARGETS: usize = 4;
+/// The whole failover chain may use at most this many per-request timeouts.
+const FAILOVER_BUDGET_MULTIPLIER: u32 = 3;
+
 /// Routes a prompt request through an ordered list of configured provider targets
 /// (active provider first, then remaining providers in order), trying Primary -> Fallback
 /// models on each provider with its own provider-scoped key pool until one succeeds.
 pub async fn complete_prompt_with_provider_failover(
+    targets: &[FailoverProviderTarget],
+    messages: Vec<ChatMessage>,
+    timeout: Duration,
+) -> Result<SharpenResponse, ProviderError> {
+    let capped = &targets[..targets.len().min(MAX_FAILOVER_TARGETS)];
+    let overall = timeout
+        .saturating_mul(FAILOVER_BUDGET_MULTIPLIER)
+        .max(Duration::from_millis(500));
+    match tokio::time::timeout(
+        overall,
+        complete_with_failover_targets(capped, messages, timeout),
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => Err(ProviderError::Timeout),
+    }
+}
+
+async fn complete_with_failover_targets(
     targets: &[FailoverProviderTarget],
     messages: Vec<ChatMessage>,
     timeout: Duration,
@@ -783,7 +808,7 @@ pub async fn validate_provider_connection(
     let mut req = client.get(&url);
     req = req.header("HTTP-Referer", "https://getexord.xyz");
     req = req.header("X-Title", "Exord");
-    req = req.header("User-Agent", "Exord/0.1.0");
+    req = req.header("User-Agent", "Exord/0.1.1");
 
     if let Some(key) = api_key {
         let trimmed = key.trim();
@@ -830,7 +855,7 @@ pub async fn validate_provider_connection(
         let mut fallback_req = client.get(&fallback_url);
         fallback_req = fallback_req.header("HTTP-Referer", "https://getexord.xyz");
         fallback_req = fallback_req.header("X-Title", "Exord");
-        fallback_req = fallback_req.header("User-Agent", "Exord/0.1.0");
+        fallback_req = fallback_req.header("User-Agent", "Exord/0.1.1");
         if let Some(key) = api_key {
             let trimmed = key.trim();
             if !trimmed.is_empty() {
