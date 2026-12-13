@@ -1,4 +1,4 @@
-![Uploading Recording_13_12_2026_14_05_53-ezgif.com-video-to-gif-converter.gif…]()
+<img width="800" height="494" alt="exord-gif" src="https://github.com/user-attachments/assets/fcb8ee7a-d3b1-4bd5-8f17-1b6f2d14570a" />
 # Exord
 
 **Sharper prompts with local project context.**
