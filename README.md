@@ -1,4 +1,4 @@
-# Exord
+<img width="800" height="494" alt="exord-gif" src="https://github.com/user-attachments/assets/fcb8ee7a-d3b1-4bd5-8f17-1b6f2d14570a" />
 
 **Sharper prompts with local project context.**
 
@@ -55,3 +55,16 @@ cargo build --manifest-path src-tauri/Cargo.toml
 The source code in this repository is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [`LICENSE`](LICENSE) for the full text).
 
 **Trademark Notice:** The AGPL-3.0 license does **not** grant any rights to use the **Exord** name, wordmark, logo, domain (`getexord.xyz`), or the **Dozy** mascot character and artwork. All trademark and brand rights are reserved by **SiRec** (Exord Project) as detailed in [`TRADEMARK.md`](TRADEMARK.md).
+
+## Using Exord with OpenCode
+
+1. Highlight a rough prompt inside your OpenCode terminal session and press `Ctrl + Shift + Space` (or open the popup directly).
+2. Exord retrieves relevant snippets from your indexed local repository, hard-excludes `.env` and key files, and redacts credentials, tokens, and secrets locally before sending the rewrite request to your configured provider (BYOK or local Ollama / LM Studio).
+3. Review the grounded prompt in the floating diff popup and apply it back in place. If **Keep placeholders when pasting back** is enabled (in **Privacy** settings or per prompt in the popup), placeholders like `[API_KEY_1]` remain intact when pasted into OpenCode.
+
+## What Exord Does Not Protect Against
+
+Exord secures the **prompt refinement and context-retrieval layer** before text is sent to your chosen LLM provider. It is **not** a runtime sandbox or tool-call hook for coding agents:
+
+- Once an agent (such as Claude Code, Cursor, Cline, OpenCode, or Windsurf) runs with filesystem or shell permissions, it can still read `.env` or secret files directly using its own tools (`Read`, `grep`, `cat`, `Get-Content`, etc.).
+- To prevent autonomous file reads by the agent itself, pair Exord with agent-level deny rules, `PreToolUse` hooks, or plugin-level redaction.
