@@ -1,6 +1,6 @@
 [package]
 name = "exord"
-version = "0.1.1"
+version = "0.1.2"
 description = "Sharper prompts with local project context"
 authors = ["Exord Contributors"]
 edition = "2021"
@@ -43,6 +43,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Gdi",
     "Win32_Foundation",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Secret Service (gnome-keyring, KWallet). "sync-secret-service" talks to the daemon over
+# libdbus; "crypto-rust" avoids an OpenSSL dependency. No file fallback exists.
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+# Already in the tree through tauri-plugin-clipboard-manager with the same feature.
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+# Wayland global shortcut portal (MIT). Default `tokio` runtime feature.
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts"] }
+futures-util = "0.3"
 
 [dev-dependencies]
 wiremock = "0.6"

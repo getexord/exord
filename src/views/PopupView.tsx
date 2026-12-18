@@ -19,7 +19,8 @@ import {
   PromptCandidate,
 } from "../types/prompt";
 import { AppSettings } from "../types/settings";
-import { PopupContextInfo, RegisteredProject } from "../types/project";
+import { PopupContextInfo, RegisteredProject, SendPreview } from "../types/project";
+import { needsManualPaste, useCapabilities } from "../utils/capabilities";
 import {
   syncDocumentTheme,
   THEME_STORAGE_KEY,
@@ -27,6 +28,10 @@ import {
   ThemePreference,
 } from "../utils/theme";
 import { classifyProviderError } from "../utils/providerErrors";
+
+/** Keyboard shortcuts of the error state (Ctrl on Windows and Linux). */
+const RETRY_SHORTCUT = "Ctrl+R";
+const PASTE_ORIGINAL_SHORTCUT = "Ctrl+Shift+O";
 
 export type PopupState = "ready" | "thinking" | "changes" | "error";
 
@@ -138,6 +143,17 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null
   );
+  const [autoSelected, setAutoSelected] = useState<"path" | "last" | null>(
+    null
+  );
+  const capabilities = useCapabilities();
+  // Where the app cannot paste for the user (Linux), copying is the final action.
+  const manualPaste = needsManualPaste(capabilities);
+  const [previewOpen, setPreviewOpen] = useState<boolean>(false);
+  const [preview, setPreview] = useState<SendPreview | null>(null);
+  const [previewStatus, setPreviewStatus] = useState<
+    "idle" | "loading" | "error"
+  >("idle");
   const [openPopover, setOpenPopover] = useState<RailPopover>(null);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [redactionSummary, setRedactionSummary] =
@@ -243,7 +259,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const effectivePrompt = promptText.trim() || t("popup.idle_prompt");
   const cornerMascotVisible =
     !hideMascot && (state === "thinking" || state === "changes");
+  const showAutoChip = autoSelected !== null && activeProject !== null;
   const hasHeaderBadges =
+    showAutoChip ||
     Boolean(redactionSummary && redactionSummary.total_masked > 0) ||
     riskFlags.length > 0 ||
     state === "thinking" ||
@@ -365,6 +383,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setOpenPopover(null);
     setRedactionSummary(null);
     setRiskFlags([]);
+    setPreviewOpen(false);
+    setPreview(null);
+    setPreviewStatus("idle");
     refreshSettings();
 
     const captured = ctx.captured_prompt || "";
@@ -373,6 +394,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
     if (ctx.selected_project_id !== undefined) {
       setSelectedProjectId(ctx.selected_project_id);
     }
+    setAutoSelected(ctx.auto_selected ?? null);
 
     setState("ready");
   };
@@ -389,6 +411,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
           if (ctx.selected_project_id) {
             setSelectedProjectId(ctx.selected_project_id);
           }
+          setAutoSelected(ctx.auto_selected ?? null);
         } else {
           handleIncomingCaptureState(ctx);
         }
@@ -430,6 +453,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
   const handleSelectProject = async (id: string | null) => {
     setSelectedProjectId(id || "none");
+    setAutoSelected(null);
     setOpenPopover(null);
     try {
       await invoke("set_popup_active_project", { projectId: id });
@@ -467,10 +491,41 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setOpenPopover(null);
   };
 
+  // Writes to the clipboard through the backend; if the compositor refuses a background
+  // write (GNOME on Wayland), falls back to the focused popup's own clipboard access.
+  const copyText = async (text: string) => {
+    try {
+      await invoke("copy_sharpened_text", { text });
+    } catch (err) {
+      if (typeof navigator === "undefined" || !navigator.clipboard) throw err;
+      await navigator.clipboard.writeText(text);
+    }
+  };
+
+  // Linux: the text is on the clipboard, so say how to paste it and get out of the way.
+  const finishManualCopy = () => {
+    setCopied(true);
+    setCopiedFallback(true);
+    setTimeout(() => {
+      if (!isMountedRef.current) return;
+      setCopied(false);
+      setCopiedFallback(false);
+      setApplied(false);
+      setPasteOriginalState("idle");
+      setState("ready");
+      invoke("hide_popup").catch(() => {});
+      if (onClose) onClose();
+    }, 1200);
+  };
+
+  const copiedNotice = manualPaste
+    ? t("popup.copied_manual_paste")
+    : t("popup.copied_fallback");
+
   const handleCopy = async () => {
     const textToCopy = outputPrompt || effectivePrompt;
     try {
-      await invoke("copy_sharpened_text", { text: textToCopy });
+      await copyText(textToCopy);
       setCopied(true);
       setTimeout(() => {
         if (isMountedRef.current) setCopied(false);
@@ -509,6 +564,13 @@ export const PopupView: React.FC<PopupViewProps> = ({
     if (!original.trim() || pasteOriginalState === "pasting") return;
     setPasteOriginalState("pasting");
     try {
+      if (manualPaste) {
+        await copyText(original);
+        if (!isMountedRef.current) return;
+        setPasteOriginalState("copied");
+        finishManualCopy();
+        return;
+      }
       const result = await invoke<ApplySharpenedResult>("apply_sharpened_text", {
         text: original,
       });
@@ -536,6 +598,34 @@ export const PopupView: React.FC<PopupViewProps> = ({
     }
   };
 
+  const handleShowPreview = async () => {
+    const text = promptText.trim();
+    if (!text) return;
+    setPreviewOpen(true);
+    setPreviewStatus("loading");
+    try {
+      const result = await invoke<SendPreview>("preview_sharpen_payload", {
+        prompt: text,
+        projectId:
+          selectedProjectId === "none" || !selectedProjectId
+            ? "none"
+            : selectedProjectId,
+      });
+      if (!isMountedRef.current) return;
+      setPreview(result);
+      setPreviewStatus("idle");
+    } catch {
+      if (!isMountedRef.current) return;
+      setPreviewStatus("error");
+    }
+  };
+
+  const closePreview = () => {
+    setPreviewOpen(false);
+    setPreview(null);
+    setPreviewStatus("idle");
+  };
+
   const renderPromptKeptRow = () => (
     <>
       <div className="flex items-center justify-between gap-2 px-1">
@@ -548,10 +638,10 @@ export const PopupView: React.FC<PopupViewProps> = ({
             type="button"
             onClick={() => void handlePasteOriginal()}
             disabled={pasteOriginalState === "pasting"}
-            title={t("popup.paste_original_tooltip")}
+            title={`${t("popup.paste_original_tooltip")} (${PASTE_ORIGINAL_SHORTCUT})`}
             className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium shrink-0 font-sans pr-1 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
           >
-            {t("popup.paste_original")}
+            {manualPaste ? t("popup.copy_original") : t("popup.paste_original")}
           </button>
         )}
       </div>
@@ -561,7 +651,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
           className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium"
         >
           <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
-          <span>{t("popup.copied_fallback")}</span>
+          <span>{copiedNotice}</span>
         </div>
       )}
     </>
@@ -584,6 +674,11 @@ export const PopupView: React.FC<PopupViewProps> = ({
     const textToApply = outputPrompt || effectivePrompt;
     setApplied(true);
     try {
+      if (manualPaste) {
+        await copyText(textToApply);
+        if (isMountedRef.current) finishManualCopy();
+        return;
+      }
       const result = await invoke<ApplySharpenedResult>("apply_sharpened_text", {
         text: textToApply,
       });
@@ -628,6 +723,25 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (
+        state === "error" &&
+        !isMissingModelConfigError(errorDetails) &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey
+      ) {
+        if (key === "r" && !e.shiftKey) {
+          // Also stops the webview from reloading the page.
+          e.preventDefault();
+          if (promptText.trim()) handleStartSharpening();
+          return;
+        }
+        if (key === "o" && e.shiftKey) {
+          e.preventDefault();
+          if (promptText.trim()) void handlePasteOriginal();
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         if (state === "ready" || state === "error") {
@@ -641,6 +755,10 @@ export const PopupView: React.FC<PopupViewProps> = ({
         e.preventDefault();
         if (openPopover) {
           setOpenPopover(null);
+          return;
+        }
+        if (previewOpen) {
+          closePreview();
           return;
         }
         if (state === "thinking") {
@@ -659,7 +777,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [state, promptText, refinedPrompt, selectedProjectId, applied, errorDetails, openPopover, onClose]);
+  }, [state, promptText, refinedPrompt, selectedProjectId, applied, errorDetails, openPopover, previewOpen, pasteOriginalState, manualPaste, onClose]);
 
   return (
     <div
@@ -766,6 +884,23 @@ export const PopupView: React.FC<PopupViewProps> = ({
               className="flex items-center justify-end gap-2 min-h-[28px] pb-1 select-none min-w-0"
             >
               <div className="flex items-center justify-end flex-wrap gap-1.5 min-w-0">
+                {showAutoChip && (
+                  <div
+                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/60 text-[var(--text-muted)] text-[11px] font-medium select-none shrink-0 max-w-[160px]"
+                    title={
+                      autoSelected === "path"
+                        ? t("popup.auto_chip_tooltip_path")
+                        : t("popup.auto_chip_tooltip_last")
+                    }
+                  >
+                    <span className="font-mono uppercase tracking-wide text-[10px]">
+                      {t("popup.auto_chip")}
+                    </span>
+                    <span className="truncate text-[var(--text)]">
+                      {activeProject?.name}
+                    </span>
+                  </div>
+                )}
                 {redactionSummary && redactionSummary.total_masked > 0 && (
                   <div
                     className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-press)]/40 bg-[var(--butter)]/15 text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
@@ -819,7 +954,70 @@ export const PopupView: React.FC<PopupViewProps> = ({
           </div>
         )}
 
-        {state === "ready" && (
+        {state === "ready" && previewOpen && (
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <div className="flex flex-col gap-0.5">
+              <h3 className="font-bold text-sm text-[var(--text)] tracking-tight">
+                {t("popup.preview_title")}
+              </h3>
+              <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                {t("popup.preview_note")}
+              </p>
+            </div>
+
+            <div className="liquid-glass rounded-xl bg-[var(--surface-2)]/40 border border-[var(--border)] p-3 max-h-[270px] overflow-auto">
+              {previewStatus === "loading" && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  {t("popup.preview_loading")}
+                </span>
+              )}
+              {previewStatus === "error" && (
+                <span className="text-xs text-[var(--danger)]">
+                  {t("popup.preview_error")}
+                </span>
+              )}
+              {previewStatus === "idle" && preview && (
+                <pre className="text-[11px] leading-relaxed font-mono text-[var(--text)] whitespace-pre-wrap break-words select-text">
+                  {preview.user_content}
+                </pre>
+              )}
+            </div>
+
+            {preview && (
+              <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                {preview.redaction_summary.total_masked > 0 && (
+                  <span>
+                    {t("popup.privacy_shield", {
+                      count: preview.redaction_summary.total_masked,
+                    })}
+                  </span>
+                )}
+                {preview.context_files.length > 0 && (
+                  <span>
+                    {t("popup.preview_files", {
+                      count: preview.context_files.length,
+                    })}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                Esc
+              </span>
+              <button
+                type="button"
+                onClick={closePreview}
+                className="liquid-glass border border-[var(--border-strong)] rounded-xl px-4 py-1.5 bg-[var(--surface-2)]/40 text-xs text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
+              >
+                {t("popup.preview_back")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {state === "ready" && !previewOpen && (
           <div className="flex flex-col gap-4">
             {!hideMascot && (
               <div
@@ -852,7 +1050,15 @@ export const PopupView: React.FC<PopupViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-end pt-1">
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => void handleShowPreview()}
+                disabled={!promptText.trim()}
+                className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium font-sans disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
+              >
+                {t("popup.preview_masked")}
+              </button>
               <button
                 type="button"
                 onClick={handleStartSharpening}
@@ -938,7 +1144,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
             {copiedFallback && (
               <div className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
-                <span>{t("popup.copied_fallback")}</span>
+                <span>{copiedNotice}</span>
               </div>
             )}
 
@@ -952,6 +1158,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
+                {!manualPaste && (
                 <button
                   type="button"
                   onClick={handleCopy}
@@ -964,6 +1171,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
                   )}
                   <span>{copied ? t("popup.copied") : t("popup.copy")}</span>
                 </button>
+                )}
 
                 <button
                   type="button"
@@ -975,6 +1183,8 @@ export const PopupView: React.FC<PopupViewProps> = ({
                       <Check className="w-3.5 h-3.5" />
                       <span>{t("settings.saved")}</span>
                     </span>
+                  ) : manualPaste ? (
+                    t("popup.copy")
                   ) : (
                     t("popup.replace")
                   )}
@@ -1085,6 +1295,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   <span>{t("popup.try_again")}</span>
+                  <span className="font-mono text-[10px] font-normal opacity-70">
+                    {RETRY_SHORTCUT}
+                  </span>
                 </button>
               </div>
             </div>

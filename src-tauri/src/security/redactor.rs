@@ -23,6 +23,9 @@ static EMAIL_REGEX: OnceLock<Regex> = OnceLock::new();
 static IPV4_REGEX: OnceLock<Regex> = OnceLock::new();
 static USER_PATH_WIN_REGEX: OnceLock<Regex> = OnceLock::new();
 static USER_PATH_UNIX_REGEX: OnceLock<Regex> = OnceLock::new();
+static USER_PATH_LINUX_SYSTEM_REGEX: OnceLock<Regex> = OnceLock::new();
+static USER_PATH_LINUX_ROOT_REGEX: OnceLock<Regex> = OnceLock::new();
+static USER_PATH_TILDE_SECRET_REGEX: OnceLock<Regex> = OnceLock::new();
 static CARD_CANDIDATE_REGEX: OnceLock<Regex> = OnceLock::new();
 
 fn get_private_key_regex() -> &'static Regex {
@@ -108,6 +111,34 @@ fn get_user_path_unix_regex() -> &'static Regex {
     USER_PATH_UNIX_REGEX.get_or_init(|| {
         Regex::new(r#"(?i)(?:/Users|/home)/[a-zA-Z0-9_. -]+(?:/[^\s"'\`\(\)\[\]<>:,;]+)*"#)
             .expect("valid regex")
+    })
+}
+
+/// `/var/home/<user>` (immutable distros) and `/run/user/<uid>` (runtime dir with sockets).
+/// Must run before the `/home` rule, which would otherwise leave a dangling `/var`.
+fn get_user_path_linux_system_regex() -> &'static Regex {
+    USER_PATH_LINUX_SYSTEM_REGEX.get_or_init(|| {
+        Regex::new(r#"(?i)(?:/var/home|/run/user)/[a-zA-Z0-9_. -]+(?:/[^\s"'\`\(\)\[\]<>:,;]+)*"#)
+            .expect("valid regex")
+    })
+}
+
+/// `/root/...`. The leading group keeps `docs/root/x.md` and similar relative paths intact.
+fn get_user_path_linux_root_regex() -> &'static Regex {
+    USER_PATH_LINUX_ROOT_REGEX.get_or_init(|| {
+        Regex::new(r#"(^|[^A-Za-z0-9_.\-/~])(/root(?:/[^\s"'\`\(\)\[\]<>:,;]+)+)"#)
+            .expect("valid regex")
+    })
+}
+
+/// `~/.config/...`, `~/.ssh/...` and similar: home-relative dot directories that hold
+/// credentials and tokens on Linux.
+fn get_user_path_tilde_secret_regex() -> &'static Regex {
+    USER_PATH_TILDE_SECRET_REGEX.get_or_init(|| {
+        Regex::new(
+            r#"(^|[^A-Za-z0-9_.\-/~])(~/\.(?:config|ssh|aws|gnupg|kube|docker|npm|netrc|local/share)(?:/[^\s"'\`\(\)\[\]<>:,;]+)*)"#,
+        )
+        .expect("valid regex")
     })
 }
 
@@ -497,6 +528,22 @@ impl RedactionSession {
             Some(self.get_or_create_placeholder(p, "User Path", "USER_PATH"))
         });
 
+        // Linux-specific locations first, so the generic `/home` rule cannot split them.
+        let linux_system_re = get_user_path_linux_system_regex();
+        text = replace_with_regex(&text, linux_system_re, |caps| {
+            let p = caps.get(0)?.as_str();
+            Some(self.get_or_create_placeholder(p, "User Path", "USER_PATH"))
+        });
+
+        for re in [get_user_path_linux_root_regex(), get_user_path_tilde_secret_regex()] {
+            text = replace_with_regex(&text, re, |caps| {
+                let prefix = caps.get(1)?.as_str();
+                let p = caps.get(2)?.as_str();
+                let placeholder = self.get_or_create_placeholder(p, "User Path", "USER_PATH");
+                Some(format!("{prefix}{placeholder}"))
+            });
+        }
+
         let unix_path_re = get_user_path_unix_regex();
         text = replace_with_regex(&text, unix_path_re, |caps| {
             let p = caps.get(0)?.as_str();
@@ -751,6 +798,45 @@ mod tests {
 
         let rehydrated = session.rehydrate(&redacted);
         assert_eq!(rehydrated, input);
+    }
+
+    #[test]
+    fn test_linux_user_paths_are_masked_and_roundtrip() {
+        let mut session = RedactionSession::new();
+        let input = "Look at /root/.ssh/id_ed25519, /var/home/alice/projects/app/src/main.rs, \
+                     /run/user/1000/bus and ~/.config/gh/hosts.yml then /home/bob/code.";
+        let redacted = session.redact(input);
+        for secret in [
+            "/root/.ssh/id_ed25519",
+            "/var/home/alice",
+            "/run/user/1000",
+            "~/.config/gh/hosts.yml",
+            "/home/bob",
+        ] {
+            assert!(!redacted.contains(secret), "{secret} leaked: {redacted}");
+        }
+        assert!(!redacted.contains("/var["), "dangling /var left behind: {redacted}");
+        assert_eq!(session.rehydrate(&redacted), input);
+    }
+
+    #[test]
+    fn test_linux_path_rules_keep_relative_and_lookalike_paths() {
+        let mut session = RedactionSession::new();
+        let input = "See docs/root/guide.md, ./root/x, src/.config/app.json, /rooted/file, \
+                     ~/projects/app and the folder .ssh.";
+        let redacted = session.redact(input);
+        assert_eq!(redacted, input);
+    }
+
+    #[test]
+    fn test_tilde_secret_directories_only_match_at_a_boundary() {
+        let mut session = RedactionSession::new();
+        let redacted = session.redact("cat ~/.aws/credentials; (~/.kube/config)");
+        assert!(!redacted.contains("~/.aws"));
+        assert!(!redacted.contains("~/.kube"));
+        assert!(redacted.starts_with("cat [USER_PATH_"));
+        // Not preceded by a boundary: left alone.
+        assert_eq!(session.redact("foo~/.aws/x"), "foo~/.aws/x");
     }
 
     #[test]

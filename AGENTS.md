@@ -25,7 +25,7 @@ Commands (from `package.json` and `src-tauri/Cargo.toml`):
 
 ## Product constraints (do not change without asking)
 
-- Windows 11 (x64) first (`Beta 0.1` / `v0.1.1` ships Windows installer only); Linux Wayland and macOS later. No X11 work.
+- Windows 11 (x64) first (`v0.1.1` ships Windows installer only). `v0.1.2` adds Linux with Wayland as the main target; the safe default there is clipboard plus the `popup.copied_manual_paste` toast, with no `RemoteDesktop` portal and no `libei`. X11 is best-effort only, with no dedicated work. macOS later. Windows 11 behavior must not regress: Win32 code keeps its timings (15/70/40/150 ms).
 - No telemetry. Allowed network calls in `v0.1.1`: the provider API the user chose (including model listing) and signed update checks against GitHub Releases (`https://github.com/getexord/exord/releases/latest/download/latest.json`).
 - No limits on projects, provider profiles or API keys per provider since `v0.1.1` (no paid tier activation; `get_license_tier` is kept for future use).
 - Pasting back restores the original values by default. `keep_placeholders_on_paste` (default `false`) and the per-prompt popup checkbox paste the masked candidates (`masked_candidates`) instead. Secrets are always masked before anything is sent to a provider.
@@ -49,6 +49,14 @@ Commands (from `package.json` and `src-tauri/Cargo.toml`):
 ## Stop and ask a human before changing
 
 Clipboard and input simulation, license verification and tokens, updater and signing configuration, keyring access, masking logic, CI release workflows, network endpoints, and the LICENSE, TRADEMARK, SECURITY and legal files.
+
+Exceptions approved for `v0.1.2` (Linux), valid only for this scope:
+- `clipboard` and input code: move behind the `Platform` trait (`src-tauri/src/platform/`), Linux Wayland support, no `RemoteDesktop` / `libei`.
+- `keyring`: Secret Service on Linux, no fallback to a file.
+- Masking: Linux paths in the redactor and their tests, plus the dry-run preview ("what will be sent"). No change to the masking logic itself.
+- `main.rs`: conditional workaround for NVIDIA / WebKitGTK on Linux.
+- `tauri.conf.json` and `release.yml`: `ubuntu-22.04` runner, `max-parallel: 1`.
+Everything else on the list above still needs a human decision.
 
 ## Definition of done
 

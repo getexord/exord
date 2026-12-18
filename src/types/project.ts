@@ -28,4 +28,14 @@ export interface PopupContextInfo {
   target_process: string | null;
   auto_sharpen: boolean;
   timestamp?: number;
+  /** Why the selected project was chosen without the user: explicit paths or last used. */
+  auto_selected?: "path" | "last" | null;
+}
+
+/** Dry run result of `preview_sharpen_payload`: what a request would contain. */
+export interface SendPreview {
+  user_content: string;
+  project_name: string | null;
+  context_files: string[];
+  redaction_summary: { total_masked: number; categories: string[] };
 }

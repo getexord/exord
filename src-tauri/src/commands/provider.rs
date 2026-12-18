@@ -330,6 +330,166 @@ impl Drop for SharpenRunGuard {
     }
 }
 
+/// The project a request is about: the explicit `project_id`, else the popup's selection.
+/// `"none"` means "no project".
+fn resolve_active_project(
+    app: &AppHandle,
+    projects: &[crate::project::store::RegisteredProject],
+    project_id: Option<&str>,
+) -> Option<crate::project::store::RegisteredProject> {
+    let wanted = match project_id {
+        Some(id) => Some(id.to_string()),
+        None => app
+            .try_state::<crate::commands::popup::PopupState>()
+            .and_then(|state| state.selected_project_id.lock().ok().and_then(|id| id.clone())),
+    };
+    match wanted {
+        Some(id) if id != "none" => projects.iter().find(|p| p.id == id).cloned(),
+        _ => None,
+    }
+}
+
+/// Wraps the redacted prompt (and optional project context) the way the model receives it.
+pub(crate) fn assemble_user_content(
+    signals_xml: &str,
+    redacted_user_prompt: &str,
+    project: Option<(&str, &str)>,
+) -> String {
+    let mut user_content =
+        format!("{signals_xml}\n<user_prompt>\n{redacted_user_prompt}\n</user_prompt>");
+    if let Some((name, context)) = project {
+        let escaped_name = crate::project::retriever::escape_xml_attr(name);
+        user_content.push_str(&format!(
+            "\n\n<project_context name=\"{}\">\n{}\n</project_context>\n\
+            INSTRUCTION: Use the above codebase context to ground the rewritten prompt in the real project structure, exact files, and conventions.",
+            escaped_name, context
+        ));
+    }
+    user_content
+}
+
+pub(crate) struct PreparedUserContent {
+    pub user_content: String,
+    pub raw_user_prompt: String,
+    pub context_files: Vec<String>,
+    pub project_name: Option<String>,
+    pub project_context: String,
+    pub redaction_session: crate::security::redactor::RedactionSession,
+}
+
+/// Everything that is derived locally before a request is sent: project context
+/// retrieval, signals and redaction. Shared by `sharpen_prompt` and the dry-run preview,
+/// so the preview shows exactly what would be sent.
+pub(crate) async fn prepare_user_content(
+    active_project: Option<&crate::project::store::RegisteredProject>,
+    messages: &[ChatMessage],
+) -> Result<PreparedUserContent, String> {
+    let raw_user_prompt = messages
+        .iter()
+        .find(|m| m.role == "user")
+        .map(|m| m.content.clone())
+        .unwrap_or_default();
+
+    let mut context_files = Vec::new();
+    let mut project_name_out = None;
+    let mut project_context_str = String::new();
+    let mut matched_files_count = 0;
+    let mut top_file_share = 0.0;
+    let mut start_prompt_opt: Option<String> = None;
+
+    if let Some(proj) = active_project {
+        project_name_out = Some(proj.name.clone());
+        start_prompt_opt = Some(proj.start_prompt.clone());
+
+        let proj_path = proj.path.clone();
+        let prompt_for_ctx = raw_user_prompt.clone();
+        let sp_for_ctx = proj.start_prompt.clone();
+        let retrieved = tokio::task::spawn_blocking(move || {
+            crate::project::retriever::retrieve_project_code_context(
+                &proj_path,
+                &prompt_for_ctx,
+                &sp_for_ctx,
+                None,
+            )
+        })
+        .await
+        .map_err(|e| format!("Code retrieval task failed: {e}"))?;
+
+        context_files = retrieved.files_referenced;
+        context_files.dedup();
+        matched_files_count = retrieved.matched_files_count;
+        top_file_share = retrieved.top_file_share;
+        project_context_str = retrieved.combined_context;
+    }
+
+    let signals = crate::project::signals::compute_signals(
+        &raw_user_prompt,
+        start_prompt_opt.as_deref(),
+        matched_files_count,
+        top_file_share,
+    );
+    let signals_xml = signals.to_xml();
+
+    let mut redaction_session = crate::security::redactor::RedactionSession::new();
+    let redacted_user_prompt = crate::project::retriever::sanitize_xml_body(
+        &redaction_session.redact(&raw_user_prompt),
+    );
+
+    let user_content = assemble_user_content(
+        &signals_xml,
+        &redacted_user_prompt,
+        project_name_out
+            .as_deref()
+            .map(|name| (name, project_context_str.as_str())),
+    );
+
+    Ok(PreparedUserContent {
+        user_content,
+        raw_user_prompt,
+        context_files,
+        project_name: project_name_out,
+        project_context: project_context_str,
+        redaction_session,
+    })
+}
+
+/// What a request would contain, without sending anything.
+#[derive(Debug, Clone, Serialize)]
+pub struct SendPreview {
+    pub user_content: String,
+    pub project_name: Option<String>,
+    pub context_files: Vec<String>,
+    pub redaction_summary: crate::security::redactor::RedactionSummary,
+}
+
+/// Dry run: builds the redacted request content and returns it. Makes no network call and
+/// does not read any API key.
+#[tauri::command]
+pub async fn preview_sharpen_payload(
+    app: AppHandle,
+    prompt: String,
+    project_id: Option<String>,
+) -> Result<SendPreview, String> {
+    let app_for_projects = app.clone();
+    let projects =
+        tokio::task::spawn_blocking(move || crate::project::store::list_projects(&app_for_projects))
+            .await
+            .map_err(|e| format!("Projects task failed: {e}"))??;
+    let active_project = resolve_active_project(&app, &projects, project_id.as_deref());
+
+    let messages = vec![ChatMessage {
+        role: "user".to_string(),
+        content: prompt,
+    }];
+    let prepared = prepare_user_content(active_project.as_ref(), &messages).await?;
+    Ok(SendPreview {
+        user_content: prepared.user_content,
+        project_name: prepared.project_name,
+        context_files: prepared.context_files,
+        redaction_summary: prepared.redaction_session.summary(),
+    })
+}
+
 #[tauri::command]
 pub async fn sharpen_prompt(
     app: AppHandle,
@@ -382,30 +542,7 @@ pub async fn sharpen_prompt(
     if *cancel_rx.borrow() {
         return Err("Cancelled".to_string());
     }
-    let active_project = if let Some(ref pid) = project_id {
-        if pid == "none" {
-            None
-        } else {
-            projects.iter().find(|p| &p.id == pid).cloned()
-        }
-    } else if let Some(state) = app.try_state::<crate::commands::popup::PopupState>() {
-        let sel_id = state
-            .selected_project_id
-            .lock()
-            .ok()
-            .and_then(|id| id.clone());
-        if let Some(ref sid) = sel_id {
-            if sid == "none" {
-                None
-            } else {
-                projects.iter().find(|p| &p.id == sid).cloned()
-            }
-        } else {
-            None
-        }
-    } else {
-        None
-    };
+    let active_project = resolve_active_project(&app, &projects, project_id.as_deref());
 
     let targets = tokio::task::spawn_blocking({
         let specs = ordered_specs;
@@ -418,70 +555,18 @@ pub async fn sharpen_prompt(
         return Err("Cancelled".to_string());
     }
 
-    let raw_user_prompt = messages
-        .iter()
-        .find(|m| m.role == "user")
-        .map(|m| m.content.clone())
-        .unwrap_or_default();
-
-    let mut context_files = Vec::new();
-    let mut project_name_out = None;
-    let mut project_context_str = String::new();
-    let mut matched_files_count = 0;
-    let mut top_file_share = 0.0;
-    let mut start_prompt_opt: Option<String> = None;
-
-    if let Some(ref proj) = active_project {
-        project_name_out = Some(proj.name.clone());
-        start_prompt_opt = Some(proj.start_prompt.clone());
-
-        let proj_path = proj.path.clone();
-        let prompt_for_ctx = raw_user_prompt.clone();
-        let sp_for_ctx = proj.start_prompt.clone();
-        let retrieved = tokio::task::spawn_blocking(move || {
-            crate::project::retriever::retrieve_project_code_context(
-                &proj_path,
-                &prompt_for_ctx,
-                &sp_for_ctx,
-                None,
-            )
-        })
-        .await
-        .map_err(|e| format!("Code retrieval task failed: {e}"))?;
-        if *cancel_rx.borrow() {
-            return Err("Cancelled".to_string());
-        }
-
-        context_files = retrieved.files_referenced;
-        context_files.dedup();
-        matched_files_count = retrieved.matched_files_count;
-        top_file_share = retrieved.top_file_share;
-        project_context_str = retrieved.combined_context;
+    let PreparedUserContent {
+        user_content,
+        raw_user_prompt,
+        context_files,
+        project_name: project_name_out,
+        project_context: project_context_str,
+        redaction_session,
+    } = prepare_user_content(active_project.as_ref(), &messages).await?;
+    if *cancel_rx.borrow() {
+        return Err("Cancelled".to_string());
     }
-
-    let signals = crate::project::signals::compute_signals(
-        &raw_user_prompt,
-        start_prompt_opt.as_deref(),
-        matched_files_count,
-        top_file_share,
-    );
-    let signals_xml = signals.to_xml();
-
-    let mut redaction_session = crate::security::redactor::RedactionSession::new();
-    let redacted_user_prompt = crate::project::retriever::sanitize_xml_body(
-        &redaction_session.redact(&raw_user_prompt),
-    );
-
-    let mut user_content =
-        format!("{signals_xml}\n<user_prompt>\n{redacted_user_prompt}\n</user_prompt>");
-    if let Some(ref proj) = active_project {
-        let escaped_name = crate::project::retriever::escape_xml_attr(&proj.name);
-        user_content.push_str(&format!(
-            "\n\n<project_context name=\"{}\">\n{}\n</project_context>\n\
-            INSTRUCTION: Use the above codebase context to ground the rewritten prompt in the real project structure, exact files, and conventions.",
-            escaped_name, project_context_str
-        ));
-    }
+    let mut redaction_session = redaction_session;
 
     if let Some(user_msg) = messages.iter_mut().find(|m| m.role == "user") {
         user_msg.content = user_content;
@@ -760,6 +845,39 @@ pub(crate) fn build_failover_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_assemble_user_content_without_project() {
+        let content = assemble_user_content("<signals/>", "fix the bug", None);
+        assert_eq!(
+            content,
+            "<signals/>\n<user_prompt>\nfix the bug\n</user_prompt>"
+        );
+    }
+
+    #[test]
+    fn test_assemble_user_content_with_project_escapes_the_name() {
+        let content = assemble_user_content("<s/>", "p", Some(("my \"app\"", "fn main() {}")));
+        assert!(content.contains("<project_context name=\"my &quot;app&quot;\">"));
+        assert!(content.contains("fn main() {}\n</project_context>"));
+        assert!(content.starts_with("<s/>\n<user_prompt>\np\n</user_prompt>\n\n"));
+    }
+
+    #[tokio::test]
+    async fn test_prepare_user_content_masks_secrets_and_needs_no_project() {
+        let messages = vec![ChatMessage {
+            role: "user".to_string(),
+            content: "use key sk-abcdefghijklmnopqrstuvwxyz123456 in /root/.ssh/config".to_string(),
+        }];
+        let prepared = prepare_user_content(None, &messages).await.unwrap();
+        assert!(!prepared.user_content.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
+        assert!(!prepared.user_content.contains("/root/.ssh"));
+        assert!(prepared.user_content.contains("[API_KEY_1]"));
+        assert!(prepared.context_files.is_empty());
+        assert!(prepared.project_name.is_none());
+        assert_eq!(prepared.redaction_session.summary().total_masked, 2);
+        assert!(prepared.raw_user_prompt.contains("sk-abc"));
+    }
 
     #[test]
     fn test_language_directive_keeps_input_language_for_any_language() {

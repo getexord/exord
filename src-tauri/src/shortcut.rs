@@ -1,3 +1,4 @@
+use crate::platform::Platform as _;
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
@@ -137,6 +138,12 @@ pub fn parse_tauri_shortcut(shortcut_str: &str) -> Result<Shortcut, String> {
 /// Validates strictly and returns an explicit error on invalid format or OS conflict.
 pub fn register_custom_shortcut(app: &AppHandle, shortcut_str: &str) -> Result<String, String> {
     let normalized = normalize_shortcut(shortcut_str)?;
+
+    // Without a native shortcut API (Wayland portal, CLI-only) the key is bound by the
+    // desktop environment; there is nothing to register here.
+    if crate::platform::current().capabilities().global_hotkey != crate::platform::GlobalHotkey::Native {
+        return Ok(normalized);
+    }
 
     let shortcut = normalized
         .parse::<Shortcut>()

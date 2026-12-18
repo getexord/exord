@@ -9,7 +9,18 @@ jobs:
   publish-tauri:
     permissions:
       contents: write
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      # One platform at a time: both jobs merge their entries into the release's
+      # latest.json, and parallel uploads would overwrite each other.
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: ubuntu-22.04
+            args: '--bundles deb,rpm,appimage'
+    runs-on: ${{ matrix.platform }}
 
     steps:
       - name: Checkout repository
@@ -29,6 +40,20 @@ jobs:
         with:
           workspaces: 'src-tauri -> target'
 
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libsecret-1-dev \
+            libdbus-1-dev \
+            libxdo-dev \
+            libssl-dev \
+            patchelf
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -44,3 +69,4 @@ jobs:
           releaseBody: 'See the assets below to download and install this version of Exord.'
           releaseDraft: false
           prerelease: false
+          args: ${{ matrix.args }}

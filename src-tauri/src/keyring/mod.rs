@@ -52,6 +52,23 @@ pub struct ApiKeyMetadata {
 }
 
 /// Masks a key showing the first 4 and last 4 characters (e.g. `sk-a...3f9a`).
+/// Human-readable text for a credential store error. On Linux a missing or locked Secret
+/// Service (gnome-keyring, KWallet) is explained; keys are never stored in a file instead.
+pub(crate) fn describe_keyring_error(e: &keyring::Error) -> String {
+    describe_keyring_error_for(e, cfg!(target_os = "linux"))
+}
+
+fn describe_keyring_error_for(e: &keyring::Error, linux: bool) -> String {
+    match e {
+        keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_) if linux => {
+            "The Secret Service is not available. Install and unlock a keyring \
+             (gnome-keyring or KWallet) so Exord can store API keys; they are never saved to a file."
+                .to_string()
+        }
+        other => other.to_string(),
+    }
+}
+
 pub fn mask_key(key: &str) -> String {
     let trimmed = key.trim();
     let char_count = trimmed.chars().count();
@@ -124,7 +141,7 @@ fn try_get_index_for_service(service: &str) -> Result<Vec<ApiKeyMetadata>, Strin
     let mut all: Vec<ApiKeyMetadata> = Vec::new();
     for chunk in 0..INDEX_MAX_CHUNKS {
         let entry = Entry::new(service, &index_chunk_user(chunk))
-            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+            .map_err(|e| format!("Failed to initialize keyring index: {}", describe_keyring_error(&e)))?;
         match entry.get_password() {
             Ok(data) => {
                 let mut part: Vec<ApiKeyMetadata> = serde_json::from_str(&data)
@@ -132,7 +149,7 @@ fn try_get_index_for_service(service: &str) -> Result<Vec<ApiKeyMetadata>, Strin
                 all.append(&mut part);
             }
             Err(keyring::Error::NoEntry) => break,
-            Err(e) => return Err(format!("Failed to read key index from keyring: {e}")),
+            Err(e) => return Err(format!("Failed to read key index from keyring: {}", describe_keyring_error(&e))),
         }
     }
     Ok(all)
@@ -146,15 +163,15 @@ pub fn save_index_for_service(service: &str, index: &[ApiKeyMetadata]) -> Result
     let chunks = pack_index_chunks(index)?;
     for (i, data) in chunks.iter().enumerate() {
         let entry = Entry::new(service, &index_chunk_user(i))
-            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+            .map_err(|e| format!("Failed to initialize keyring index: {}", describe_keyring_error(&e)))?;
         entry
             .set_password(data)
-            .map_err(|e| format!("Failed to save key index in keyring: {e}"))?;
+            .map_err(|e| format!("Failed to save key index in keyring: {}", describe_keyring_error(&e)))?;
     }
     // Remove stale trailing chunks left over from a longer index.
     for i in chunks.len()..INDEX_MAX_CHUNKS {
         let entry = Entry::new(service, &index_chunk_user(i))
-            .map_err(|e| format!("Failed to initialize keyring index: {e}"))?;
+            .map_err(|e| format!("Failed to initialize keyring index: {}", describe_keyring_error(&e)))?;
         match entry.delete_credential() {
             Ok(()) => {}
             Err(keyring::Error::NoEntry) => break,
@@ -177,7 +194,7 @@ fn delete_index_for_service(service: &str) {
 
 pub fn get_key_secret_for_service(service: &str, id: &str) -> Result<Zeroizing<String>, String> {
     let entry = Entry::new(service, &format!("key_secret::{id}"))
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     entry
         .get_password()
         .map(Zeroizing::new)
@@ -224,10 +241,10 @@ pub fn add_key_for_service(
 
     // Securely store the secret in OS credential store under key_secret::{id}
     let secret_entry = Entry::new(service, &format!("key_secret::{id}"))
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     secret_entry
         .set_password(trimmed)
-        .map_err(|e| format!("Failed to store secret in keyring: {e}"))?;
+        .map_err(|e| format!("Failed to store secret in keyring: {}", describe_keyring_error(&e)))?;
 
     if let Err(e) = save_index_for_service(service, &index) {
         // Roll back so no orphaned secret stays behind without an index entry.
@@ -273,7 +290,7 @@ pub fn get_license_tier_for_service(service: &str) -> String {
 pub fn set_license_tier_for_service(service: &str, tier: &str) -> Result<String, String> {
     let val = if tier.eq_ignore_ascii_case("pro") { "pro" } else { "free" };
     let entry = Entry::new(service, LICENSE_USER)
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     entry
         .set_password(val)
         .map_err(|e| format!("Failed to store license tier: {e}"))?;
@@ -421,10 +438,10 @@ fn set_key_for_service(service: &str, key: &str) -> Result<(), String> {
         return Err("API key cannot be empty".to_string());
     }
     let entry = Entry::new(service, LEGACY_KEY_USER)
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     entry
         .set_password(trimmed)
-        .map_err(|e| format!("Failed to store key in keyring: {e}"))?;
+        .map_err(|e| format!("Failed to store key in keyring: {}", describe_keyring_error(&e)))?;
     Ok(())
 }
 
@@ -435,16 +452,16 @@ fn set_key_for_provider_for_service(
 ) -> Result<(), String> {
     set_key_for_service(service, key)?;
     let prov_entry = Entry::new(service, LEGACY_KEY_PROVIDER_USER)
-        .map_err(|e| format!("Failed to initialize keyring provider entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring provider entry: {}", describe_keyring_error(&e)))?;
     prov_entry
         .set_password(provider_id.trim())
-        .map_err(|e| format!("Failed to store key provider in keyring: {e}"))?;
+        .map_err(|e| format!("Failed to store key provider in keyring: {}", describe_keyring_error(&e)))?;
     Ok(())
 }
 
 fn has_key_for_service(service: &str) -> Result<bool, String> {
     let entry = Entry::new(service, LEGACY_KEY_USER)
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     match entry.get_password() {
         Ok(_) => Ok(true),
         Err(keyring::Error::NoEntry) => Ok(false),
@@ -457,7 +474,7 @@ fn delete_key_for_service(service: &str) -> Result<(), String> {
         let _ = prov_entry.delete_credential();
     }
     let entry = Entry::new(service, LEGACY_KEY_USER)
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     match entry.delete_credential() {
         Ok(_) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(format!("Failed to delete key: {e}")),
@@ -482,13 +499,13 @@ fn get_legacy_key_for_provider_for_service(
     }
 
     let entry = Entry::new(service, LEGACY_KEY_USER)
-        .map_err(|e| format!("Failed to initialize keyring entry: {e}"))?;
+        .map_err(|e| format!("Failed to initialize keyring entry: {}", describe_keyring_error(&e)))?;
     entry
         .get_password()
         .map(Zeroizing::new)
         .map_err(|e| match e {
             keyring::Error::NoEntry => "No API key configured in credential store".to_string(),
-            other => format!("Failed to retrieve key from keyring: {other}"),
+            other => format!("Failed to retrieve key from keyring: {}", describe_keyring_error(&other)),
         })
 }
 
@@ -532,6 +549,19 @@ pub(crate) fn get_key_for_provider(provider_id: &str) -> Result<Zeroizing<String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn linux_errors_explain_the_missing_secret_service_without_a_file_fallback() {
+        let missing = keyring::Error::NoStorageAccess("no daemon".into());
+        let text = describe_keyring_error_for(&missing, true);
+        assert!(text.contains("Secret Service"));
+        assert!(text.contains("never saved to a file"));
+        assert!(!text.contains("no daemon"));
+        // Other platforms and other errors keep the original message.
+        assert_eq!(describe_keyring_error_for(&missing, false), missing.to_string());
+        let no_entry = keyring::Error::NoEntry;
+        assert_eq!(describe_keyring_error_for(&no_entry, true), no_entry.to_string());
+    }
+
     use super::*;
 
     struct KeyringCleanupGuard<'a> {

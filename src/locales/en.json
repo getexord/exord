@@ -186,7 +186,15 @@
       "reset_default": "Reset to default",
       "invalid_combination": "Shortcut must include at least one modifier (Ctrl, Alt, Shift, or Win) and a trigger key.",
       "conflict_error": "This shortcut is already in use by another application or rejected by the OS.",
-      "registration_failed": "Could not register shortcut: {{error}}"
+      "registration_failed": "Could not register shortcut: {{error}}",
+      "portal_title": "Choose the key in your desktop settings",
+      "portal_description": "Your desktop environment manages the global shortcut for Exord. Open its shortcut settings to pick the key.",
+      "portal_open": "Open system shortcut settings",
+      "portal_failed": "Could not open the system shortcut settings.",
+      "cli_title": "Bind a key to a command",
+      "cli_description": "This desktop offers no global shortcut API. In your system keyboard settings, bind a key of your choice to this command:",
+      "cli_copy": "Copy command",
+      "cli_note": "The command reaches the running Exord. On desktops without a tray icon (for example GNOME), start Exord from the application menu first."
     },
     "appearance": {
       "title": "Appearance",
@@ -200,7 +208,8 @@
       "hide_mascot_title": "Hide mascot",
       "hide_mascot_desc": "Hide the animated mascot in the popup and settings window.",
       "glass_surfaces_title": "Glass surfaces",
-      "glass_surfaces_desc": "Add subtle optical depth and specular edges to floating controls."
+      "glass_surfaces_desc": "Add subtle optical depth and specular edges to floating controls.",
+      "glass_surfaces_linux_warning": "On Linux, blur effects (backdrop-filter) can be slow or glitchy in WebKitGTK. Turn this on only if it works well for you."
     },
     "privacy": {
       "title": "Privacy",
@@ -360,7 +369,18 @@
     "error_desc_forbidden": "Access was denied (403). Your key may lack permission for this model.",
     "error_desc_rate_limited": "The provider rate limit was reached (429). Wait a moment or set a fallback model.",
     "error_desc_timeout": "The provider did not respond in time. Try again or pick a faster model.",
-    "error_desc_network": "Could not reach the provider. Check your internet connection or the base URL."
+    "error_desc_network": "Could not reach the provider. Check your internet connection or the base URL.",
+    "copied_manual_paste": "Copied — paste with Ctrl+V",
+    "copy_original": "Copy original",
+    "auto_chip": "auto",
+    "auto_chip_tooltip_path": "Project chosen automatically from the file paths in your prompt",
+    "auto_chip_tooltip_last": "Last used project, selected automatically",
+    "preview_title": "What will be sent",
+    "preview_note": "Masked on your computer. Nothing has been sent.",
+    "preview_loading": "Preparing preview…",
+    "preview_error": "Could not build the preview.",
+    "preview_back": "Back",
+    "preview_files": "{{count}} context files"
   },
   "onboarding": {
     "title": "Welcome to Exord",
