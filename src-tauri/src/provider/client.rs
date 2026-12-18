@@ -808,7 +808,7 @@ pub async fn validate_provider_connection(
     let mut req = client.get(&url);
     req = req.header("HTTP-Referer", "https://getexord.xyz");
     req = req.header("X-Title", "Exord");
-    req = req.header("User-Agent", "Exord/0.1.1");
+    req = req.header("User-Agent", concat!("Exord/", env!("CARGO_PKG_VERSION")));
 
     if let Some(key) = api_key {
         let trimmed = key.trim();
@@ -855,7 +855,7 @@ pub async fn validate_provider_connection(
         let mut fallback_req = client.get(&fallback_url);
         fallback_req = fallback_req.header("HTTP-Referer", "https://getexord.xyz");
         fallback_req = fallback_req.header("X-Title", "Exord");
-        fallback_req = fallback_req.header("User-Agent", "Exord/0.1.1");
+        fallback_req = fallback_req.header("User-Agent", concat!("Exord/", env!("CARGO_PKG_VERSION")));
         if let Some(key) = api_key {
             let trimmed = key.trim();
             if !trimmed.is_empty() {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   Check,
   SlidersHorizontal,
@@ -51,7 +52,6 @@ const QUICKSTART_DISMISSED_KEY = "exord_quickstart_dismissed_v1";
 const QUICKSTART_TESTED_KEY = "exord_quickstart_tested_v1";
 const DISMISSED_UPDATE_VERSION_KEY = "exord_dismissed_update_version_v1";
 const WEBSITE_URL = "https://getexord.xyz";
-const APP_VERSION = "0.1.1";
 
 type SettingsNav =
   | "projects"
@@ -116,6 +116,8 @@ export default function App(): React.ReactElement {
   const quickStartSeqRef = useRef<number>(0);
   const addProjectSeqRef = useRef<number>(0);
 
+  // The installed version, read from the app itself so it can never go stale.
+  const [appVersion, setAppVersion] = useState<string>("");
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
   const [isUpdateToastVisible, setIsUpdateToastVisible] = useState<boolean>(false);
   const [isReleaseNotesOpen, setIsReleaseNotesOpen] = useState<boolean>(false);
@@ -161,6 +163,9 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     loadSettings();
     loadOnboardingCounts();
+    getVersion()
+      .then(setAppVersion)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -910,9 +915,11 @@ export default function App(): React.ReactElement {
             <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-60" />
           </button>
           <div className="flex items-center gap-2 flex-wrap pt-0.5">
-            <span className="font-mono text-[11px] text-[var(--text-muted)] opacity-60 tabular-nums select-none">
-              v{APP_VERSION}
-            </span>
+            {appVersion && (
+              <span className="font-mono text-[11px] text-[var(--text-muted)] opacity-60 tabular-nums select-none">
+                v{appVersion}
+              </span>
+            )}
             {availableUpdate && (
               <button
                 type="button"

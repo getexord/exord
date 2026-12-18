@@ -2,12 +2,12 @@
 
 **Sharper prompts with local project context.**
 
-Exord (`v0.1.1`, Beta 0.1) is a lightweight desktop tool (Tauri 2, Rust, React) for developers who work with AI coding agents such as Claude Code, Cursor, Cline, OpenCode, and Windsurf. Select a rough prompt in any window, press `Ctrl + Shift + Space`, review a grounded rewrite alongside your repository's real files and conventions, and apply it in place.
+Exord (`v0.1.2`, Beta 0.1) is a lightweight desktop tool (Tauri 2, Rust, React) for developers who work with AI coding agents such as Claude Code, Cursor, Cline, OpenCode, and Windsurf. Select a rough prompt in any window, press `Ctrl + Shift + Space`, review a grounded rewrite alongside your repository's real files and conventions, and apply it in place.
 
 - Website: [https://getexord.xyz](https://getexord.xyz)
 - Repository: [https://github.com/getexord/exord](https://github.com/getexord/exord)
 
-## Key Features (`v0.1.1` / Beta 0.1)
+## Key Features (`v0.1.2` / Beta 0.1)
 
 - **Anywhere Hotkey & Floating Popup:** Select text in your editor, terminal, or browser, press `Ctrl + Shift + Space` (customizable), inspect the diff, and paste back or copy safely.
 - **Local Project Context:** Index any number of local repositories to generate structured Start Prompts (preserving protected custom rules and domain glossaries) and retrieve relevant code snippets automatically.

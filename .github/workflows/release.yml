@@ -70,6 +70,6 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'Exord ${{ github.ref_name }}'
           releaseBody: 'See the assets below to download and install this version of Exord.'
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
