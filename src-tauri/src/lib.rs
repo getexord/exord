@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod clipboard;
 pub mod keyring;
+pub mod platform;
 pub mod project;
 pub mod provider;
 pub mod security;
@@ -8,6 +9,7 @@ pub mod shortcut;
 pub mod stats;
 pub mod storage;
 
+use crate::platform::Platform as _;
 use tauri::{
     menu::{IconMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -54,11 +56,18 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
         }
     }
 
-    let (target_hwnd, target_process) = crate::clipboard::get_foreground_window_info();
+    let platform = crate::platform::current();
+    let crate::platform::Foreground {
+        target,
+        process: target_process,
+    } = platform.foreground_window();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let _capture_guard = CaptureInFlightGuard(app_handle.clone());
-        let text = crate::clipboard::capture_selected_text(&app_handle).await;
+        let text = crate::platform::current()
+            .capture_selected_text(&app_handle)
+            .await
+            .text;
 
         let app_for_proj = app_handle.clone();
         let available_projects = tokio::task::spawn_blocking(move || {
@@ -74,8 +83,8 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
 
         let mut selected_project_id = None;
         if let Some(state) = app_handle.try_state::<commands::popup::PopupState>() {
-            if let Ok(mut lock) = state.target_hwnd.lock() {
-                *lock = target_hwnd;
+            if let Ok(mut lock) = state.target.lock() {
+                *lock = target;
             }
             if let Ok(mut lock) = state.target_process.lock() {
                 *lock = target_process.clone();
@@ -110,8 +119,8 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
             let _ = window.emit("popup-opened", payload);
             let _ = window.show();
             // Only focus popup if user didn't switch away from the target window during capture.
-            let (current_fg, _) = crate::clipboard::get_foreground_window_info();
-            if current_fg == target_hwnd {
+            let current_fg = crate::platform::current().foreground_window().target;
+            if current_fg == target {
                 let _ = window.set_focus();
             }
         }
@@ -265,6 +274,7 @@ pub fn run() {
             commands::popup::copy_sharpened_text,
             commands::popup::open_settings,
             commands::popup::open_external_url,
+            commands::platform::get_capabilities,
             commands::projects::scan_project,
             commands::projects::generate_start_prompt,
             commands::projects::get_projects,

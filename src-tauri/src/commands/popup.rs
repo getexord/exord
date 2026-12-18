@@ -1,15 +1,14 @@
+use crate::platform::{self, Foreground, PasteOutcome, Platform, Target};
 use crate::project::store::{self, RegisteredProject};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
-#[cfg(not(windows))]
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 #[derive(Default)]
 pub struct PopupState {
     pub captured_prompt: Mutex<Option<String>>,
-    pub target_hwnd: Mutex<Option<isize>>,
+    pub target: Mutex<Option<Target>>,
     pub target_process: Mutex<Option<String>>,
     pub selected_project_id: Mutex<Option<String>>,
     pub capture_timestamp: Mutex<u64>,
@@ -169,71 +168,8 @@ pub fn calculate_popup_position(
     CalculatedPopupPosition { x, y }
 }
 
-#[cfg(windows)]
 pub fn position_popup_near_cursor(window: &tauri::WebviewWindow) {
-    use windows_sys::Win32::Foundation::{HWND, POINT};
-    use windows_sys::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    };
-    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
-
-    unsafe {
-        let mut pt = POINT { x: 0, y: 0 };
-        if GetCursorPos(&mut pt) == 0 {
-            let _ = window.center();
-            return;
-        }
-
-        let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-        if hmon.is_null() {
-            let _ = window.center();
-            return;
-        }
-
-        let mut mi: MONITORINFO = std::mem::zeroed();
-        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        if GetMonitorInfoW(hmon, &mut mi) == 0 {
-            let _ = window.center();
-            return;
-        }
-
-        let dpi = if let Ok(hwnd) = window.hwnd() {
-            let win_dpi = GetDpiForWindow(hwnd.0 as HWND);
-            if win_dpi > 0 { win_dpi } else { 96 }
-        } else {
-            96
-        };
-
-        let scale = if dpi > 0 { dpi as f64 / 96.0 } else { 1.0 };
-
-        let cursor_x = pt.x as f64 / scale;
-        let cursor_y = pt.y as f64 / scale;
-
-        let work = WorkArea {
-            left: mi.rcWork.left as f64 / scale,
-            top: mi.rcWork.top as f64 / scale,
-            right: mi.rcWork.right as f64 / scale,
-            bottom: mi.rcWork.bottom as f64 / scale,
-        };
-
-        let (popup_width, popup_height) = if let Ok(size) = window.outer_size() {
-            (size.width as f64 / scale, size.height as f64 / scale)
-        } else {
-            (458.0, 500.0)
-        };
-
-        let pos = calculate_popup_position(cursor_x, cursor_y, popup_width, popup_height, work);
-        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
-            x: pos.x,
-            y: pos.y,
-        }));
-    }
-}
-
-#[cfg(not(windows))]
-pub fn position_popup_near_cursor(window: &tauri::WebviewWindow) {
-    let _ = window.center();
+    platform::current().position_popup_near_cursor(window);
 }
 
 #[tauri::command]
@@ -266,20 +202,20 @@ pub async fn show_popup(
         *lock = timestamp;
     }
 
-    let (current_hwnd, current_proc) = crate::clipboard::get_foreground_window_info();
-    #[cfg(windows)]
-    let main_hwnd = app
+    let platform = platform::current();
+    let Foreground {
+        target: current_target,
+        process: current_proc,
+    } = platform.foreground_window();
+    let main_target = app
         .get_webview_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize);
-    #[cfg(not(windows))]
-    let main_hwnd: Option<isize> = None;
+        .and_then(|w| platform.window_target(&w));
 
-    let is_from_main = current_hwnd.is_some() && current_hwnd == main_hwnd;
+    let is_from_main = current_target.is_some() && current_target == main_target;
     if !is_from_main {
-        if let Ok(mut lock) = state.target_hwnd.lock() {
+        if let Ok(mut lock) = state.target.lock() {
             if lock.is_none() {
-                *lock = current_hwnd;
+                *lock = current_target;
             }
         }
         if let Ok(mut lock) = state.target_process.lock() {
@@ -287,8 +223,8 @@ pub async fn show_popup(
                 *lock = current_proc;
             }
         }
-    } else if let Ok(mut lock) = state.target_hwnd.lock() {
-        if *lock == main_hwnd {
+    } else if let Ok(mut lock) = state.target.lock() {
+        if *lock == main_target {
             *lock = None;
         }
     }
@@ -339,17 +275,7 @@ pub async fn show_popup(
 
 #[tauri::command]
 pub async fn copy_sharpened_text(app: AppHandle, text: String) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        crate::clipboard::write_text_with_exclusion_async(&text).await?;
-    }
-    #[cfg(not(windows))]
-    {
-        let clipboard = app.clipboard();
-        clipboard
-            .write_text(text)
-            .map_err(|e| format!("Failed to copy prompt to clipboard: {e}"))?;
-    }
+    platform::current().write_clipboard_text(&app, &text).await?;
 
     if let Some(stats_state) = app.try_state::<crate::stats::StatsState>() {
         stats_state.record_copied(&app);
@@ -367,83 +293,55 @@ pub async fn apply_sharpened_text(
         let _ = window.hide();
     }
 
-    #[cfg(windows)]
-    let backup = crate::clipboard::backup_clipboard_for_paste().await;
-    #[cfg(not(windows))]
-    let prior_clipboard_text = app
-        .clipboard()
-        .read_text()
-        .ok()
-        .filter(|s| !s.trim().is_empty());
+    let platform = platform::current();
+    let backup = platform.backup_clipboard(&app).await;
+    platform.write_clipboard_text(&app, &text).await?;
 
-    #[cfg(windows)]
-    {
-        crate::clipboard::write_text_with_exclusion_async(&text).await?;
-    }
-    #[cfg(not(windows))]
-    {
-        app.clipboard()
-            .write_text(text)
-            .map_err(|e| format!("Failed to copy prompt to clipboard: {e}"))?;
-    }
-
-    let (target_hwnd, target_process) = if let Some(state) = app.try_state::<PopupState>() {
-        let hwnd = state.target_hwnd.lock().ok().and_then(|h| *h);
+    let (target, target_process) = if let Some(state) = app.try_state::<PopupState>() {
+        let target = state.target.lock().ok().and_then(|t| *t);
         let proc = state.target_process.lock().ok().and_then(|p| p.clone());
-        (hwnd, proc)
+        (target, proc)
     } else {
         (None, None)
     };
 
-    if let Some(hwnd) = target_hwnd {
-        let restored = crate::clipboard::restore_target_focus(hwnd);
+    if let Some(target) = target {
+        let restored = platform.restore_target_focus(&target);
         let mut is_foreground = false;
 
         if restored {
             for _ in 0..6 {
-                if crate::clipboard::is_target_foreground(hwnd) {
+                if platform.is_target_foreground(&target) {
                     is_foreground = true;
                     break;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
             if !is_foreground {
-                is_foreground = crate::clipboard::is_target_foreground(hwnd);
+                is_foreground = platform.is_target_foreground(&target);
             }
         }
 
         // Only simulate paste if target focus succeeded and the target window owns foreground.
         // Otherwise leave the sharpened prompt in the clipboard and notify the frontend.
         if restored && is_foreground {
-            if let Some(stats_state) = app.try_state::<crate::stats::StatsState>() {
-                stats_state.record_applied(&app);
-            }
-
             let is_terminal = crate::clipboard::is_terminal_process(target_process.as_deref());
-            crate::clipboard::simulate_paste(is_terminal);
-
-            // Allow target apps (Electron, browsers, terminals) time to read the pasted buffer
-            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-
-            #[cfg(windows)]
-            {
-                let _ = crate::clipboard::restore_clipboard_after_paste(&app, backup).await;
-            }
-            #[cfg(not(windows))]
-            {
-                let clipboard = app.clipboard();
-                if let Some(prior) = prior_clipboard_text {
-                    let _ = clipboard.write_text(prior);
-                } else {
-                    let _ = clipboard.clear();
+            if platform.simulate_paste(is_terminal) == PasteOutcome::Pasted {
+                if let Some(stats_state) = app.try_state::<crate::stats::StatsState>() {
+                    stats_state.record_applied(&app);
                 }
-            }
 
-            return Ok(ApplySharpenedResult {
-                pasted: true,
-                copied_to_clipboard: false,
-                status: "pasted".to_string(),
-            });
+                // Allow target apps (Electron, browsers, terminals) time to read the pasted buffer
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+                let _ = platform.restore_clipboard(&app, backup).await;
+
+                return Ok(ApplySharpenedResult {
+                    pasted: true,
+                    copied_to_clipboard: false,
+                    status: "pasted".to_string(),
+                });
+            }
         }
     }
 
@@ -498,52 +396,10 @@ pub fn validate_external_url(raw: &str) -> Result<&'static str, String> {
     }
 }
 
-#[cfg(windows)]
-fn open_url_in_browser(url: &str) -> Result<(), String> {
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-    let op: Vec<u16> = "open\0".encode_utf16().collect();
-    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
-    let res = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op.as_ptr(),
-            target.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    if (res as isize) <= 32 {
-        Err(format!("Failed to open browser URL (code {})", res as isize))
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn open_url_in_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("open")
-        .arg(url)
-        .spawn()
-        .map_err(|e| format!("Failed to open browser URL: {e}"))?;
-    Ok(())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn open_url_in_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open")
-        .arg(url)
-        .spawn()
-        .map_err(|e| format!("Failed to open browser URL: {e}"))?;
-    Ok(())
-}
-
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), String> {
     let validated = validate_external_url(&url)?;
-    tokio::task::spawn_blocking(move || open_url_in_browser(validated))
+    tokio::task::spawn_blocking(move || platform::current().open_url(validated))
         .await
         .map_err(|e| format!("Browser opener task failed: {e}"))?
 }
@@ -638,5 +494,100 @@ mod tests {
         assert!(validate_external_url("https://evil.example.com").is_err());
         assert!(validate_external_url("file:///C:/Windows/System32/calc.exe").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn test_validate_external_url_trims_whitespace_and_rejects_variants() {
+        assert!(validate_external_url("  https://getexord.xyz\n").is_ok());
+        assert!(validate_external_url("http://getexord.xyz").is_err());
+        assert!(validate_external_url("https://getexord.xyz/").is_err());
+        assert!(validate_external_url("").is_err());
+    }
+
+    #[test]
+    fn test_calculate_popup_position_exact_fit_does_not_flip() {
+        let work = WorkArea { left: 0.0, top: 0.0, right: 1920.0, bottom: 1040.0 };
+        // cursor_y + 12 + 400 == bottom - PADDING (1028) is not an overflow.
+        let pos = calculate_popup_position(500.0, 616.0, 412.0, 400.0, work);
+        assert_eq!(pos.y, 628.0);
+        // One pixel more overflows and flips above the cursor.
+        let flipped = calculate_popup_position(500.0, 617.0, 412.0, 400.0, work);
+        assert_eq!(flipped.y, 617.0 - 400.0 - 12.0);
+    }
+
+    #[test]
+    fn test_calculate_popup_position_pins_to_bottom_when_neither_side_fits() {
+        // Short work area: below overflows and above would leave the top padding.
+        let work = WorkArea { left: 0.0, top: 0.0, right: 1920.0, bottom: 600.0 };
+        let pos = calculate_popup_position(500.0, 300.0, 412.0, 500.0, work);
+        assert_eq!(pos.y, 600.0 - 500.0 - 12.0);
+    }
+
+    #[test]
+    fn test_calculate_popup_position_popup_taller_than_work_area_stays_at_top_padding() {
+        let work = WorkArea { left: 0.0, top: 0.0, right: 1920.0, bottom: 400.0 };
+        let pos = calculate_popup_position(500.0, 200.0, 412.0, 500.0, work);
+        assert_eq!(pos.y, 12.0);
+    }
+
+    #[test]
+    fn test_calculate_popup_position_popup_wider_than_work_area_stays_at_left_padding() {
+        let work = WorkArea { left: 0.0, top: 0.0, right: 300.0, bottom: 1040.0 };
+        let pos = calculate_popup_position(250.0, 300.0, 412.0, 500.0, work);
+        assert_eq!(pos.x, 12.0);
+    }
+
+    #[test]
+    fn test_apply_sharpened_result_serializes_camel_case() {
+        let json = serde_json::to_value(ApplySharpenedResult {
+            pasted: false,
+            copied_to_clipboard: true,
+            status: "copied_to_clipboard".to_string(),
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "pasted": false,
+                "copiedToClipboard": true,
+                "status": "copied_to_clipboard"
+            })
+        );
+    }
+
+    #[test]
+    fn test_popup_context_info_serializes_snake_case_and_defaults_timestamp() {
+        let info = PopupContextInfo {
+            captured_prompt: Some("p".to_string()),
+            selected_project_id: None,
+            available_projects: vec![],
+            target_process: Some("Code.exe".to_string()),
+            auto_sharpen: false,
+            timestamp: 7,
+        };
+        let json = serde_json::to_value(&info).unwrap();
+        assert_eq!(json["captured_prompt"], "p");
+        assert_eq!(json["target_process"], "Code.exe");
+        assert_eq!(json["timestamp"], 7);
+
+        let parsed: PopupContextInfo = serde_json::from_str(
+            r#"{"captured_prompt":null,"selected_project_id":null,"available_projects":[],"target_process":null,"auto_sharpen":false}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.timestamp, 0);
+    }
+
+    #[test]
+    fn test_popup_state_default_is_empty_and_idle() {
+        use std::sync::atomic::Ordering;
+        let state = PopupState::default();
+        assert!(state.captured_prompt.lock().unwrap().is_none());
+        assert!(state.target.lock().unwrap().is_none());
+        assert!(state.target_process.lock().unwrap().is_none());
+        assert!(state.selected_project_id.lock().unwrap().is_none());
+        assert_eq!(*state.capture_timestamp.lock().unwrap(), 0);
+        assert!(!state.capture_in_flight.load(Ordering::SeqCst));
+        assert!(!state.is_sharpening.load(Ordering::SeqCst));
+        assert_eq!(state.active_run_id.load(Ordering::SeqCst), 0);
     }
 }
