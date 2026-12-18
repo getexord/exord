@@ -18,8 +18,10 @@ Exord (`v0.1.1`, Beta 0.1) is a lightweight desktop tool (Tauri 2, Rust, React) 
 
 ## Platform Support
 
-- **Windows 11 (x64):** The only platform with a prebuilt installer in `Beta 0.1` (`v0.1.1`).
-- **Linux (Wayland) and macOS:** Planned for future releases (no prebuilt binaries in `v0.1.1`).
+- **Windows 11 (x64):** Prebuilt NSIS installer with signed auto-updates.
+- **Linux (Wayland):** Main Linux target in `v0.1.2` (`.deb`, `.rpm` and AppImage). Exord reads the highlighted text (the `PRIMARY` selection) where the compositor allows it, and copies the improved prompt to the clipboard; you paste it with `Ctrl+V`. It never simulates key presses. The global shortcut goes through the desktop's shortcut portal when available. Otherwise bind a key to `exord --trigger` in your desktop's keyboard settings. API keys are stored in the Secret Service (gnome-keyring or KWallet); there is no file fallback. Auto-update works for the AppImage only; use your package manager for `.deb` and `.rpm`.
+- **Linux (X11):** Best-effort, with no dedicated work. The same clipboard mode applies and the global shortcut is registered directly.
+- **macOS:** Planned for a future release.
 
 ## Development
 
