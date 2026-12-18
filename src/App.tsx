@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Mascot } from "./components/common/Mascot";
 import { UpdateBanner } from "./components/common/UpdateBanner";
+import { loadCapabilities } from "./utils/capabilities";
 import { ReleaseNotesModal } from "./components/common/ReleaseNotesModal";
 import {
   IDLE_UPDATE_PROGRESS,
@@ -168,6 +169,10 @@ export default function App(): React.ReactElement {
 
     const timerId = window.setTimeout(async () => {
       try {
+        // Linux installs outside an AppImage are updated by the package manager.
+        const caps = await loadCapabilities();
+        if (caps && !caps.self_update) return;
+        if (cancelled) return;
         const update = await check();
         if (!update) return;
         if (cancelled) {

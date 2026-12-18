@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppSettings } from "../../types/settings";
+import { invoke } from "@tauri-apps/api/core";
 import { SectionHeader } from "./primitives";
+import { TRIGGER_COMMAND, useCapabilities } from "../../utils/capabilities";
 
 interface ShortcutSectionProps {
   settings: AppSettings;
@@ -22,6 +24,8 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
   onApplyShortcut,
 }) => {
   const { t } = useTranslation();
+  const capabilities = useCapabilities();
+  const [commandCopied, setCommandCopied] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [heldKeys, setHeldKeys] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -170,6 +174,91 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
       window.removeEventListener("keyup", handleKeyUp, true);
     };
   }, [isRecording, onApplyShortcut, t]);
+
+  const handleOpenPortal = async () => {
+    setErrorMessage(null);
+    try {
+      await invoke("configure_global_shortcut_portal");
+    } catch {
+      setErrorMessage(t("settings.shortcut.portal_failed"));
+    }
+  };
+
+  const handleCopyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(TRIGGER_COMMAND);
+      setCommandCopied(true);
+      window.setTimeout(() => setCommandCopied(false), 2000);
+    } catch {
+      // The command is selectable in the card; nothing else to do.
+    }
+  };
+
+  const actionButtonClass =
+    "liquid-glass self-center rounded-full bg-[var(--keycap-surface)] border border-[var(--keycap-border)] px-6 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--card-surface-hover)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)]";
+
+  // No native shortcut API (Wayland): the desktop owns the key, not Exord.
+  if (
+    capabilities &&
+    (capabilities.global_hotkey === "portal" ||
+      capabilities.global_hotkey === "cli_only")
+  ) {
+    const isPortal = capabilities.global_hotkey === "portal";
+    return (
+      <section className="flex flex-col gap-5 settings-stagger">
+        <SectionHeader
+          title={t("settings.shortcut.title")}
+          description={t("settings.shortcut.description")}
+        />
+        <div className="liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] px-6 py-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-[14px] font-semibold text-[var(--text)]">
+              {isPortal
+                ? t("settings.shortcut.portal_title")
+                : t("settings.shortcut.cli_title")}
+            </span>
+            <span className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              {isPortal
+                ? t("settings.shortcut.portal_description")
+                : t("settings.shortcut.cli_description")}
+            </span>
+          </div>
+
+          {isPortal ? (
+            <button
+              type="button"
+              onClick={() => void handleOpenPortal()}
+              className={actionButtonClass}
+            >
+              {t("settings.shortcut.portal_open")}
+            </button>
+          ) : (
+            <>
+              <code className="rounded-2xl bg-[var(--keycap-surface)] border border-[var(--keycap-border)] px-4 py-3 text-[14px] font-mono text-[var(--keycap-text)] select-text text-center">
+                {TRIGGER_COMMAND}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopyCommand()}
+                className={actionButtonClass}
+              >
+                {commandCopied ? t("common.copied") : t("settings.shortcut.cli_copy")}
+              </button>
+              <span className="text-[12px] text-[var(--text-muted)] leading-relaxed">
+                {t("settings.shortcut.cli_note")}
+              </span>
+            </>
+          )}
+
+          {errorMessage && (
+            <span className="text-[12px] text-[var(--danger)] font-medium">
+              {errorMessage}
+            </span>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   const displayKeys =
     isRecording && heldKeys.length > 0

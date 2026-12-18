@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { AppSettings } from "../../types/settings";
 import { broadcastThemeChange } from "../../utils/theme";
+import { useCapabilities } from "../../utils/capabilities";
 import {
   SectionHeader,
   SettingsGroup,
@@ -19,6 +20,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
   onChange,
 }) => {
   const { t } = useTranslation();
+  const capabilities = useCapabilities();
 
   const handleThemeChange = (newTheme: "system" | "light" | "dark") => {
     onChange({ theme: newTheme });
@@ -150,6 +152,11 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
           />
         </div>
       </SettingsGroup>
+      {capabilities?.platform === "linux" && (
+        <p className="px-4 -mt-2 text-[12px] text-[var(--warning)] leading-relaxed">
+          {t("settings.appearance.glass_surfaces_linux_warning")}
+        </p>
+      )}
     </section>
   );
 };

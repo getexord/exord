@@ -186,7 +186,15 @@
       "reset_default": "Przywróć domyślny",
       "invalid_combination": "Skrót musi zawierać co najmniej jeden modyfikator (Ctrl, Alt, Shift lub Win) oraz klawisz aktywujący.",
       "conflict_error": "Ten skrót jest już używany przez inną aplikację lub został odrzucony przez system.",
-      "registration_failed": "Nie udało się zarejestrować skrótu: {{error}}"
+      "registration_failed": "Nie udało się zarejestrować skrótu: {{error}}",
+      "portal_title": "Wybierz klawisz w ustawieniach systemu",
+      "portal_description": "Skrótem globalnym Exord zarządza Twoje środowisko graficzne. Otwórz jego ustawienia skrótów, aby wybrać klawisz.",
+      "portal_open": "Otwórz systemowe ustawienia skrótu",
+      "portal_failed": "Nie udało się otworzyć systemowych ustawień skrótu.",
+      "cli_title": "Przypisz klawisz do polecenia",
+      "cli_description": "To środowisko nie udostępnia API skrótów globalnych. W systemowych ustawieniach klawiatury przypisz wybrany klawisz do tego polecenia:",
+      "cli_copy": "Kopiuj polecenie",
+      "cli_note": "Polecenie trafia do uruchomionego Exorda. W środowiskach bez ikony w zasobniku (np. GNOME) najpierw uruchom Exorda z menu aplikacji."
     },
     "appearance": {
       "title": "Wygląd",
@@ -200,7 +208,8 @@
       "hide_mascot_title": "Ukryj maskotkę",
       "hide_mascot_desc": "Ukryj animowaną maskotkę w wyskakującym okienku i ustawieniach.",
       "glass_surfaces_title": "Szklane powierzchnie",
-      "glass_surfaces_desc": "Dodaj subtelne załamanie światła i szklane krawędzie do pływających elementów."
+      "glass_surfaces_desc": "Dodaj subtelne załamanie światła i szklane krawędzie do pływających elementów.",
+      "glass_surfaces_linux_warning": "Na Linuksie efekty rozmycia (backdrop-filter) mogą działać wolno lub wadliwie w WebKitGTK. Włącz je tylko wtedy, gdy u Ciebie działają dobrze."
     },
     "privacy": {
       "title": "Prywatność",
@@ -360,7 +369,18 @@
     "error_desc_forbidden": "Odmowa dostępu (403). Klucz może nie mieć uprawnień do tego modelu.",
     "error_desc_rate_limited": "Osiągnięto limit zapytań dostawcy (429). Poczekaj chwilę lub ustaw model zapasowy.",
     "error_desc_timeout": "Dostawca nie odpowiedział na czas. Spróbuj ponownie lub wybierz szybszy model.",
-    "error_desc_network": "Nie można połączyć się z dostawcą. Sprawdź internet lub adres URL."
+    "error_desc_network": "Nie można połączyć się z dostawcą. Sprawdź internet lub adres URL.",
+    "copied_manual_paste": "Skopiowano — wklej Ctrl+V",
+    "copy_original": "Skopiuj oryginał",
+    "auto_chip": "auto",
+    "auto_chip_tooltip_path": "Projekt wybrany automatycznie na podstawie ścieżek plików w prompcie",
+    "auto_chip_tooltip_last": "Ostatnio używany projekt, wybrany automatycznie",
+    "preview_title": "Co zostanie wysłane",
+    "preview_note": "Zamaskowane na Twoim komputerze. Nic nie zostało wysłane.",
+    "preview_loading": "Przygotowuję podgląd…",
+    "preview_error": "Nie udało się przygotować podglądu.",
+    "preview_back": "Wróć",
+    "preview_files": "Pliki kontekstu: {{count}}"
   },
   "onboarding": {
     "title": "Witaj w Exord",
