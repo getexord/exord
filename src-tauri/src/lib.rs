@@ -17,6 +17,9 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::ShortcutState;
 
+/// Command line flag that makes a running instance open the popup.
+pub const TRIGGER_FLAG: &str = "--trigger";
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(popup) = app.get_webview_window("popup") {
         let _ = popup.hide();
@@ -40,7 +43,7 @@ impl Drop for CaptureInFlightGuard {
     }
 }
 
-fn trigger_popup_capture(app: &tauri::AppHandle) {
+pub(crate) fn trigger_popup_capture(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<commands::popup::PopupState>() {
         if state
             .capture_in_flight
@@ -70,8 +73,12 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
             .text;
 
         let app_for_proj = app_handle.clone();
-        let available_projects = tokio::task::spawn_blocking(move || {
-            crate::project::store::list_projects(&app_for_proj).unwrap_or_default()
+        let (available_projects, last_project_id) = tokio::task::spawn_blocking(move || {
+            let projects = crate::project::store::list_projects(&app_for_proj).unwrap_or_default();
+            let last = commands::settings::load_settings_sync(&app_for_proj)
+                .ok()
+                .and_then(|s| s.last_project_id);
+            (projects, last)
         })
         .await
         .unwrap_or_default();
@@ -82,6 +89,7 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
             .unwrap_or(0);
 
         let mut selected_project_id = None;
+        let mut auto_selected = None;
         if let Some(state) = app_handle.try_state::<commands::popup::PopupState>() {
             if let Ok(mut lock) = state.target.lock() {
                 *lock = target;
@@ -101,8 +109,15 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
                         *lock = None;
                     }
                 }
-                selected_project_id = lock.clone();
             }
+            let (selected, auto) = commands::popup::refresh_auto_selection(
+                &state,
+                text.as_deref(),
+                &available_projects,
+                last_project_id.as_deref(),
+            );
+            selected_project_id = selected;
+            auto_selected = auto;
         }
 
         let payload = commands::popup::PopupContextInfo {
@@ -112,6 +127,7 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
             target_process,
             auto_sharpen: false,
             timestamp,
+            auto_selected,
         };
 
         if let Some(window) = app_handle.get_webview_window("popup") {
@@ -132,8 +148,14 @@ fn trigger_popup_capture(app: &tauri::AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // `exord --trigger` (bound to a key in the desktop environment) asks the
+            // running instance to open the popup, like the global shortcut does.
+            if args.iter().any(|arg| arg == TRIGGER_FLAG) {
+                trigger_popup_capture(app);
+            } else {
+                show_main_window(app);
+            }
         }))
         .manage(commands::popup::PopupState::default())
         .manage(stats::StatsState::default())
@@ -164,9 +186,18 @@ pub fn run() {
             let initial_shortcut = commands::settings::load_settings_sync(app.handle())
                 .map(|s| s.shortcut)
                 .unwrap_or_else(|_| crate::shortcut::DEFAULT_SHORTCUT.to_string());
-            if let Err(err) = crate::shortcut::register_custom_shortcut(app.handle(), &initial_shortcut) {
-                if let Some(warn_state) = app.try_state::<storage::RecoveryWarnings>() {
-                    warn_state.push(&format!("shortcut:{err}"));
+            match crate::shortcut::register_custom_shortcut(app.handle(), &initial_shortcut) {
+                Ok(_normalized) => {
+                    // Wayland: the shortcut goes through the desktop portal instead.
+                    #[cfg(target_os = "linux")]
+                    if platform::linux::current_session() == platform::SessionType::Wayland {
+                        platform::linux::portal::start(app.handle().clone(), _normalized);
+                    }
+                }
+                Err(err) => {
+                    if let Some(warn_state) = app.try_state::<storage::RecoveryWarnings>() {
+                        warn_state.push(&format!("shortcut:{err}"));
+                    }
                 }
             }
 
@@ -260,6 +291,7 @@ pub fn run() {
             commands::settings::update_global_shortcut,
             commands::provider::test_provider_connection,
             commands::provider::sharpen_prompt,
+            commands::provider::preview_sharpen_payload,
             commands::provider::get_providers,
             commands::provider::save_providers,
             commands::popup::get_captured_prompt,
@@ -275,6 +307,7 @@ pub fn run() {
             commands::popup::open_settings,
             commands::popup::open_external_url,
             commands::platform::get_capabilities,
+            commands::platform::configure_global_shortcut_portal,
             commands::projects::scan_project,
             commands::projects::generate_start_prompt,
             commands::projects::get_projects,

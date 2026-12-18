@@ -9,13 +9,20 @@
 use serde::Serialize;
 use tauri::{AppHandle, WebviewWindow};
 
+pub mod session;
 pub mod stub;
 #[cfg(windows)]
 pub mod windows;
+#[cfg(target_os = "linux")]
+pub mod linux;
+
+pub use session::{apply_gpu_workarounds as apply_linux_gpu_workarounds, GlobalHotkey, SessionType};
 
 #[cfg(windows)]
 pub type Current = windows::WindowsPlatform;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub type Current = linux::LinuxPlatform;
+#[cfg(not(any(windows, target_os = "linux")))]
 pub type Current = stub::StubPlatform;
 
 /// The implementation for the platform this binary was built for.
@@ -44,6 +51,9 @@ pub struct Foreground {
 pub enum CaptureMethod {
     /// Simulated copy shortcut, with the previous clipboard restored afterwards.
     SimulatedCopy,
+    /// The X11 / Wayland `PRIMARY` selection is read (best effort): nothing is simulated
+    /// and the regular clipboard is not touched.
+    PrimarySelection,
     /// No automatic capture: the popup opens without a captured prompt.
     None,
 }
@@ -75,6 +85,10 @@ pub struct CaptureOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Capabilities {
     pub platform: &'static str,
+    pub session: SessionType,
+    pub global_hotkey: GlobalHotkey,
+    /// The app may update itself (`false` for Linux installs outside an AppImage).
+    pub self_update: bool,
     pub capture: CaptureMethod,
     pub paste: PasteMethod,
     /// Clipboard writes can be kept out of OS clipboard history and cloud sync.
@@ -120,6 +134,9 @@ mod tests {
     fn capabilities_serialize_with_snake_case_values() {
         let json = serde_json::to_value(Capabilities {
             platform: "linux",
+            session: SessionType::Wayland,
+            global_hotkey: GlobalHotkey::CliOnly,
+            self_update: false,
             capture: CaptureMethod::None,
             paste: PasteMethod::None,
             clipboard_exclusion: false,
@@ -131,6 +148,9 @@ mod tests {
             json,
             serde_json::json!({
                 "platform": "linux",
+                "session": "wayland",
+                "global_hotkey": "cli_only",
+                "self_update": false,
                 "capture": "none",
                 "paste": "none",
                 "clipboard_exclusion": false,
@@ -141,6 +161,14 @@ mod tests {
         assert_eq!(
             serde_json::to_value(CaptureMethod::SimulatedCopy).unwrap(),
             serde_json::json!("simulated_copy")
+        );
+        assert_eq!(
+            serde_json::to_value(CaptureMethod::PrimarySelection).unwrap(),
+            serde_json::json!("primary_selection")
+        );
+        assert_eq!(
+            serde_json::to_value(GlobalHotkey::Portal).unwrap(),
+            serde_json::json!("portal")
         );
         assert_eq!(
             serde_json::to_value(PasteOutcome::ManualPasteRequired).unwrap(),

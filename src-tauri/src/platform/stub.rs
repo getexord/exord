@@ -5,8 +5,8 @@
 //! ordinary clipboard and the user pastes it. Compiled on every OS so it stays tested.
 
 use super::{
-    Capabilities, CaptureMethod, CaptureOutcome, Foreground, PasteMethod, PasteOutcome, Platform,
-    Target,
+    Capabilities, CaptureMethod, CaptureOutcome, Foreground, GlobalHotkey, PasteMethod,
+    PasteOutcome, Platform, SessionType, Target,
 };
 use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -27,6 +27,9 @@ impl Platform for StubPlatform {
             } else {
                 "other"
             },
+            session: SessionType::Other,
+            global_hotkey: GlobalHotkey::Native,
+            self_update: cfg!(not(target_os = "linux")),
             capture: CaptureMethod::None,
             paste: PasteMethod::None,
             clipboard_exclusion: false,

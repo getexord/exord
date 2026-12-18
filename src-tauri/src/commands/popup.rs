@@ -1,4 +1,4 @@
-use crate::platform::{self, Foreground, PasteOutcome, Platform, Target};
+use crate::platform::{self, Foreground, PasteMethod, PasteOutcome, Platform, Target};
 use crate::project::store::{self, RegisteredProject};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -11,6 +11,9 @@ pub struct PopupState {
     pub target: Mutex<Option<Target>>,
     pub target_process: Mutex<Option<String>>,
     pub selected_project_id: Mutex<Option<String>>,
+    /// Why `selected_project_id` was chosen automatically (`"path"` or `"last"`); `None`
+    /// when the user picked it (or nothing is selected).
+    pub selection_auto: Mutex<Option<String>>,
     pub capture_timestamp: Mutex<u64>,
     pub capture_in_flight: AtomicBool,
     pub is_sharpening: AtomicBool,
@@ -45,6 +48,54 @@ pub struct PopupContextInfo {
     pub auto_sharpen: bool,
     #[serde(default)]
     pub timestamp: u64,
+    /// `"path"` / `"last"` when the selected project was chosen automatically.
+    #[serde(default)]
+    pub auto_selected: Option<String>,
+}
+
+/// Chooses a project without the user: the one the prompt's explicit paths point to,
+/// else the one used last. Returns the project id and the reason.
+pub fn choose_auto_project(
+    prompt: Option<&str>,
+    projects: &[RegisteredProject],
+    last_project_id: Option<&str>,
+) -> Option<(String, &'static str)> {
+    if let Some(id) = prompt.and_then(|p| crate::project::matcher::match_project(p, projects)) {
+        return Some((id, "path"));
+    }
+    last_project_id
+        .filter(|last| projects.iter().any(|p| p.id == *last))
+        .map(|last| (last.to_string(), "last"))
+}
+
+/// Keeps the popup's project selection up to date for a new prompt. A project the user
+/// picked stays; an automatic choice is re-evaluated every time. Returns the selection
+/// and the automatic reason, if any.
+pub fn refresh_auto_selection(
+    state: &PopupState,
+    prompt: Option<&str>,
+    projects: &[RegisteredProject],
+    last_project_id: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    let (Ok(mut selected), Ok(mut auto)) =
+        (state.selected_project_id.lock(), state.selection_auto.lock())
+    else {
+        return (None, None);
+    };
+    if selected.is_some() && auto.is_none() {
+        return (selected.clone(), None);
+    }
+    match choose_auto_project(prompt, projects, last_project_id) {
+        Some((id, reason)) => {
+            *selected = Some(id);
+            *auto = Some(reason.to_string());
+        }
+        None => {
+            *selected = None;
+            *auto = None;
+        }
+    }
+    (selected.clone(), auto.clone())
 }
 
 #[tauri::command]
@@ -94,14 +145,22 @@ pub async fn get_popup_context(
         .lock()
         .map(|ts| *ts)
         .unwrap_or(0);
+    let auto_selected = state.selection_auto.lock().ok().and_then(|a| a.clone());
+    if selected_project_id.is_none() {
+        // The stale selection above was dropped; an automatic reason no longer applies.
+        if let Ok(mut lock) = state.selection_auto.lock() {
+            *lock = None;
+        }
+    }
 
     Ok(PopupContextInfo {
         captured_prompt,
-        selected_project_id,
+        selected_project_id: selected_project_id.clone(),
         available_projects,
         target_process,
         auto_sharpen: false,
         timestamp,
+        auto_selected: selected_project_id.and(auto_selected),
     })
 }
 
@@ -115,14 +174,25 @@ pub async fn get_popup_capture_state(
 
 #[tauri::command]
 pub async fn set_popup_active_project(
+    app: AppHandle,
     state: State<'_, PopupState>,
     project_id: Option<String>,
 ) -> Result<(), String> {
-    let mut lock = state
-        .selected_project_id
-        .lock()
-        .map_err(|e| e.to_string())?;
-    *lock = project_id;
+    {
+        let mut lock = state
+            .selected_project_id
+            .lock()
+            .map_err(|e| e.to_string())?;
+        *lock = project_id.clone();
+    }
+    // A choice made by the user is never replaced automatically.
+    if let Ok(mut auto) = state.selection_auto.lock() {
+        *auto = None;
+    }
+    // Remember real projects only: "none" is a per-prompt choice.
+    if let Some(id) = project_id.filter(|id| id != "none") {
+        let _ = crate::commands::settings::set_last_project_id(app, Some(id)).await;
+    }
     Ok(())
 }
 
@@ -246,11 +316,34 @@ pub async fn show_popup(
         .and_then(|g| g.clone());
 
     let app_for_projects = app.clone();
-    let available_projects =
-        tokio::task::spawn_blocking(move || store::list_projects(&app_for_projects))
-            .await
-            .map_err(|e| e.to_string())?
-            .unwrap_or_default();
+    let (available_projects, last_project_id) = tokio::task::spawn_blocking(move || {
+        let projects = store::list_projects(&app_for_projects).unwrap_or_default();
+        let last = crate::commands::settings::load_settings_sync(&app_for_projects)
+            .ok()
+            .and_then(|s| s.last_project_id);
+        (projects, last)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    // A stored selection that no longer exists is dropped before choosing automatically.
+    if let Ok(mut lock) = state.selected_project_id.lock() {
+        if let Some(sel) = lock.as_ref() {
+            if sel != "none" && !available_projects.iter().any(|p| &p.id == sel) {
+                *lock = None;
+            }
+        }
+    }
+    let (selected_project_id, auto_selected) = if prompt.is_some() || captured_prompt.is_some() {
+        refresh_auto_selection(
+            &state,
+            captured_prompt.as_deref(),
+            &available_projects,
+            last_project_id.as_deref(),
+        )
+    } else {
+        (selected_project_id, None)
+    };
 
     let payload = PopupContextInfo {
         captured_prompt,
@@ -259,6 +352,7 @@ pub async fn show_popup(
         target_process,
         auto_sharpen: false,
         timestamp,
+        auto_selected,
     };
 
     if let Some(window) = app.get_webview_window("popup") {
@@ -349,8 +443,12 @@ pub async fn apply_sharpened_text(
         stats_state.record_copied(&app);
     }
 
-    if let Some(window) = app.get_webview_window("popup") {
-        let _ = window.show();
+    // Where pasting is simulated, a failed paste brings the popup back so the user sees
+    // why. Where it never is (Linux), copying is the expected outcome: stay hidden.
+    if platform.capabilities().paste == PasteMethod::SimulatedPaste {
+        if let Some(window) = app.get_webview_window("popup") {
+            let _ = window.show();
+        }
     }
 
     Ok(ApplySharpenedResult {
@@ -564,6 +662,7 @@ mod tests {
             target_process: Some("Code.exe".to_string()),
             auto_sharpen: false,
             timestamp: 7,
+            auto_selected: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["captured_prompt"], "p");
@@ -577,6 +676,55 @@ mod tests {
         assert_eq!(parsed.timestamp, 0);
     }
 
+    fn project(id: &str, path: &str) -> RegisteredProject {
+        RegisteredProject {
+            id: id.to_string(),
+            name: id.to_string(),
+            path: path.to_string(),
+            start_prompt: String::new(),
+            last_scanned_at: String::new(),
+            external_api_consent: false,
+        }
+    }
+
+    #[test]
+    fn test_choose_auto_project_prefers_paths_over_last_used() {
+        let projects = vec![project("a", "/work/a"), project("b", "/work/b")];
+        assert_eq!(
+            choose_auto_project(Some("fix /work/b/src/x.rs"), &projects, Some("a")),
+            Some(("b".to_string(), "path"))
+        );
+        assert_eq!(
+            choose_auto_project(Some("no paths here"), &projects, Some("a")),
+            Some(("a".to_string(), "last"))
+        );
+        assert_eq!(choose_auto_project(None, &projects, Some("gone")), None);
+        assert_eq!(choose_auto_project(Some("x"), &projects, None), None);
+    }
+
+    #[test]
+    fn test_refresh_auto_selection_keeps_manual_and_reevaluates_auto() {
+        let projects = vec![project("a", "/work/a"), project("b", "/work/b")];
+        let state = PopupState::default();
+
+        // Nothing selected: the last used project is chosen and flagged as automatic.
+        let (sel, auto) = refresh_auto_selection(&state, Some("hello"), &projects, Some("a"));
+        assert_eq!((sel.as_deref(), auto.as_deref()), (Some("a"), Some("last")));
+
+        // An automatic choice follows the next prompt.
+        let (sel, auto) = refresh_auto_selection(&state, Some("see /work/b/f.rs"), &projects, Some("a"));
+        assert_eq!((sel.as_deref(), auto.as_deref()), (Some("b"), Some("path")));
+
+        // ...and disappears when nothing applies any more.
+        let (sel, auto) = refresh_auto_selection(&state, Some("hello"), &projects, None);
+        assert_eq!((sel, auto), (None, None));
+
+        // A manual selection, including "none", is never replaced.
+        *state.selected_project_id.lock().unwrap() = Some("none".to_string());
+        let (sel, auto) = refresh_auto_selection(&state, Some("see /work/b/f.rs"), &projects, Some("a"));
+        assert_eq!((sel.as_deref(), auto), (Some("none"), None));
+    }
+
     #[test]
     fn test_popup_state_default_is_empty_and_idle() {
         use std::sync::atomic::Ordering;
@@ -585,6 +733,7 @@ mod tests {
         assert!(state.target.lock().unwrap().is_none());
         assert!(state.target_process.lock().unwrap().is_none());
         assert!(state.selected_project_id.lock().unwrap().is_none());
+        assert!(state.selection_auto.lock().unwrap().is_none());
         assert_eq!(*state.capture_timestamp.lock().unwrap(), 0);
         assert!(!state.capture_in_flight.load(Ordering::SeqCst));
         assert!(!state.is_sharpening.load(Ordering::SeqCst));

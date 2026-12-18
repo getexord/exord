@@ -26,6 +26,10 @@ pub struct AppSettings {
     /// (e.g. `[API_KEY_1]`) instead of the original values.
     #[serde(default)]
     pub keep_placeholders_on_paste: bool,
+    /// The project the user picked last in the popup. Written by the backend only
+    /// (`set_last_project_id`); `save_settings` keeps the stored value.
+    #[serde(default)]
+    pub last_project_id: Option<String>,
 }
 
 pub fn default_shortcut() -> String {
@@ -46,6 +50,7 @@ impl Default for AppSettings {
             shortcut: default_shortcut(),
             glass_surfaces: false,
             keep_placeholders_on_paste: false,
+            last_project_id: None,
         }
     }
 }
@@ -113,6 +118,27 @@ pub async fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
         .map_err(|e| format!("Failed to load settings task: {e}"))?
 }
 
+/// Remembers the project the user chose last. Does not touch the shortcut registration.
+pub async fn set_last_project_id(app: AppHandle, project_id: Option<String>) -> Result<(), String> {
+    let _save_guard = SETTINGS_SAVE_MUTEX
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    tokio::task::spawn_blocking(move || {
+        let mut settings = load_settings_sync(&app)?;
+        if settings.last_project_id == project_id {
+            return Ok(());
+        }
+        settings.last_project_id = project_id;
+        let path = get_settings_path(&app)?;
+        let serialized = serde_json::to_string_pretty(&settings)
+            .map_err(|e| format!("Failed to serialize settings: {e}"))?;
+        crate::storage::atomic_write_string(&path, &serialized)
+    })
+    .await
+    .map_err(|e| format!("Failed to save settings task: {e}"))?
+}
+
 #[tauri::command]
 pub async fn update_global_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     crate::shortcut::register_custom_shortcut(&app, &shortcut)
@@ -133,12 +159,16 @@ pub async fn save_settings(app: AppHandle, mut settings: AppSettings) -> Result<
     }
 
     let app_for_load = app.clone();
-    let previous_shortcut = tokio::task::spawn_blocking(move || load_settings_sync(&app_for_load))
+    let previous = tokio::task::spawn_blocking(move || load_settings_sync(&app_for_load))
         .await
         .ok()
-        .and_then(|res| res.ok())
-        .map(|s| s.shortcut)
+        .and_then(|res| res.ok());
+    let previous_shortcut = previous
+        .as_ref()
+        .map(|s| s.shortcut.clone())
         .unwrap_or_else(default_shortcut);
+    // The webview holds a copy of the settings; never let it overwrite this field.
+    settings.last_project_id = previous.and_then(|s| s.last_project_id);
 
     // Register global shortcut; if registration fails, restore previous working shortcut and return error.
     let normalized = match crate::shortcut::register_custom_shortcut(&app, &settings.shortcut) {
@@ -180,6 +210,7 @@ mod tests {
             shortcut: "Ctrl+Alt+P".to_string(),
             glass_surfaces: false,
             keep_placeholders_on_paste: true,
+            last_project_id: Some("proj-1".to_string()),
         };
 
         let json = serde_json::to_string(&original).expect("Serialization failed");

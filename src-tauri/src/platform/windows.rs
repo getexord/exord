@@ -4,8 +4,8 @@
 //! The capture and paste delays (15 / 70 / 40 / 150 ms) are unchanged.
 
 use super::{
-    Capabilities, CaptureMethod, CaptureOutcome, Foreground, PasteMethod, PasteOutcome, Platform,
-    Target,
+    Capabilities, CaptureMethod, CaptureOutcome, Foreground, GlobalHotkey, PasteMethod,
+    PasteOutcome, Platform, SessionType, Target,
 };
 use std::time::Duration;
 use tauri::AppHandle;
@@ -686,6 +686,9 @@ impl Platform for WindowsPlatform {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             platform: "windows",
+            session: SessionType::Other,
+            global_hotkey: GlobalHotkey::Native,
+            self_update: true,
             capture: CaptureMethod::SimulatedCopy,
             paste: PasteMethod::SimulatedPaste,
             clipboard_exclusion: true,
