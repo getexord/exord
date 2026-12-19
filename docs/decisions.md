@@ -35,3 +35,4 @@ Source: plan v1.10, sections 16 and 23. Update this file before changing the pla
 - Cost ceiling for paid API use during development.
 - Legal: terms of use draft (docs/legal) needs review by a lawyer before selling.
 
+- 19.12.2026 (`v0.1.3`, release notes): `release.yml` no longer uses a fixed `releaseBody`. A step reads `docs/release-notes/<tag>.md` (the job fails if the file is missing) and passes it as `releaseBody`, so the release description and the `notes` field of `latest.json` (shown by the in-app updater before updating) carry the real list of changes. `tauri-action` writes `notes` when it builds, so editing the release text on GitHub afterwards does not change `latest.json`. Every release needs its notes file before the tag is pushed. Approved by the maintainer for this change. No new dependency or network call.

@@ -57,6 +57,25 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # The text becomes the release body and, through tauri-action, the `notes`
+      # field of latest.json that the in-app updater shows before updating.
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          file="docs/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$file" ]; then
+            echo "Missing release notes file: $file" >&2
+            exit 1
+          fi
+          delimiter="NOTES_$(date +%s)_$RANDOM"
+          {
+            echo "body<<${delimiter}"
+            tr -d '\r' < "$file"
+            echo
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and release Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
@@ -69,7 +88,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Exord ${{ github.ref_name }}'
-          releaseBody: 'See the assets below to download and install this version of Exord.'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
