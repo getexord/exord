@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Copy, Check, Save, X } from "lucide-react";
 import { RegisteredProject } from "../../types/project";
+import { LineNumberedTextarea } from "../ui/LineNumberedTextarea";
 
 interface StartPromptEditorModalProps {
   project: RegisteredProject;
@@ -48,9 +49,9 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="editor-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay)] select-none"
     >
-      <div className="liquid-glass relative w-full max-w-[720px] max-h-[92vh] flex flex-col rounded-3xl bg-[var(--surface)] border border-[var(--border)] dark:border-[#F5D076]/20 p-6 text-xs font-sans overflow-hidden">
+      <div className="liquid-glass glass-popover relative w-full max-w-[720px] max-h-[92vh] flex flex-col rounded-card bg-[var(--surface)] border border-[var(--border)] p-6 text-xs font-sans overflow-hidden">
         <div className="flex items-start justify-between pb-4 shrink-0">
           <div>
             <h2
@@ -69,7 +70,7 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-[var(--text-muted)] hover:text-[var(--text)] dark:hover:text-[#F5D076] p-1 rounded-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
+            className="text-[var(--text-muted)] hover:text-[var(--text)] p-1 rounded-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
             aria-label={t("common.close")}
           >
             <X className="w-4 h-4" />
@@ -77,13 +78,14 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
         </div>
 
         <div className="flex-1 py-4 flex flex-col min-h-[300px]">
-          <textarea
+          <LineNumberedTextarea
+            aria-labelledby="editor-modal-title"
             value={promptText}
             onChange={(e) => setPromptText(e.target.value)}
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className="liquid-glass flex-1 w-full p-4 rounded-2xl font-mono text-[11px] leading-relaxed bg-[var(--bg)] text-[var(--text)] border border-[var(--border-strong)] dark:border-[#F5D076]/20 focus:outline-none focus:ring-1 focus:ring-[#F5D076]/40 focus:border-[var(--butter)] resize-none select-text"
+            className="liquid-glass flex-1 w-full rounded-2xl bg-[var(--bg)] border border-[var(--border-strong)] focus-within:ring-1 focus-within:ring-[var(--input-focus-ring)] focus-within:border-[var(--mark)]"
             placeholder={t("projects.editor.placeholder")}
           />
         </div>
@@ -92,7 +94,7 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="liquid-glass px-3.5 py-2 text-xs font-medium text-[var(--text)] bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.06] dark:hover:bg-[#F5D076]/10 dark:hover:text-[#F5D076] border-0 rounded-full transition-colors cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
+            className="liquid-glass px-3.5 py-2 text-xs font-medium text-[var(--text)] bg-[var(--subpanel-surface)] hover:bg-[var(--nav-hover-bg)] border-0 rounded-full transition-colors cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
           >
             {copied ? (
               <>
@@ -111,7 +113,7 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="liquid-glass px-4 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
+              className="liquid-glass px-4 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
             >
               {t("common.close")}
             </button>
@@ -120,7 +122,7 @@ export const StartPromptEditorModal: React.FC<StartPromptEditorModalProps> = ({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="liquid-glass-primary px-5 py-2.5 text-xs font-bold bg-[var(--butter)] text-[var(--on-butter)] hover:bg-[var(--butter-press)] rounded-full transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
+              className="liquid-glass-primary px-5 py-2.5 text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] hover:bg-[var(--btn-primary-hover-bg)] rounded-full transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
             >
               {saveSuccess ? (
                 <>

@@ -1,0 +1,104 @@
+/* One short animation per icon, played once when its button is hovered.
+   The button sets data-motion, the icon has the motion-icon class. Child
+   numbers follow the order of shapes inside each lucide icon.
+   Reduced motion is handled globally in tokens.css. */
+.motion-icon { overflow: visible; }
+.motion-icon > * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Branch: the branch grows out of the folder */
+[data-motion="branch"]:hover:enabled .motion-icon > :nth-child(1) {
+  stroke-dasharray: 18;
+  animation: nav-draw 520ms var(--ease-ui);
+}
+[data-motion="branch"]:hover:enabled .motion-icon > :nth-child(3) {
+  animation: nav-pop 360ms var(--ease-ui);
+}
+[data-motion="branch"]:hover:enabled .motion-icon > :nth-child(4) {
+  animation: nav-pop 360ms var(--ease-ui) 200ms backwards;
+}
+
+/* Sliders move */
+[data-motion="sliders"]:hover:enabled .motion-icon > :nth-child(3) { animation: nav-slide-left 560ms ease-in-out; }
+[data-motion="sliders"]:hover:enabled .motion-icon > :nth-child(8) { animation: nav-slide-right 560ms ease-in-out 60ms; }
+[data-motion="sliders"]:hover:enabled .motion-icon > :nth-child(4) { animation: nav-slide-left 560ms ease-in-out 120ms; }
+
+/* Keys are typed one after another */
+[data-motion="keys"]:hover:enabled .motion-icon > :not(rect) { animation: nav-key 260ms ease-in-out backwards; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(1) { animation-delay: 60ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(3) { animation-delay: 120ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(5) { animation-delay: 180ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(8) { animation-delay: 240ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(2) { animation-delay: 300ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(4) { animation-delay: 360ms; }
+[data-motion="keys"]:hover:enabled .motion-icon > :nth-child(7) { animation-delay: 440ms; }
+
+/* Full turn */
+[data-motion="turn"]:hover:enabled .motion-icon { animation: nav-turn 600ms var(--ease-ui); }
+
+/* Globe spins */
+[data-motion="globe"]:hover:enabled .motion-icon > :nth-child(2) { animation: nav-globe 640ms ease-in-out; }
+
+/* Check is drawn */
+[data-motion="check"]:hover:enabled .motion-icon > :nth-child(1) { animation: nav-pop 360ms var(--ease-ui); }
+[data-motion="check"]:hover:enabled .motion-icon > :nth-child(2) {
+  stroke-dasharray: 9;
+  animation: nav-draw-check 420ms var(--ease-ui) 100ms backwards;
+}
+
+/* Bars grow */
+[data-motion="bars"]:hover:enabled .motion-icon > :not(:nth-child(1)) {
+  transform-origin: bottom;
+  animation: nav-grow 420ms var(--ease-ui) backwards;
+}
+[data-motion="bars"]:hover:enabled .motion-icon > :nth-child(3) { animation-delay: 80ms; }
+[data-motion="bars"]:hover:enabled .motion-icon > :nth-child(2) { animation-delay: 160ms; }
+
+/* Pen writes a line */
+[data-motion="pen"]:hover:enabled .motion-icon > :nth-child(1) {
+  stroke-dasharray: 9;
+  animation: nav-draw-check 520ms var(--ease-ui) backwards;
+}
+[data-motion="pen"]:hover:enabled .motion-icon > :nth-child(2) { animation: nav-write 520ms ease-in-out; }
+
+/* Chip powers up */
+[data-motion="chip"]:hover:enabled .motion-icon > :not(rect) { animation: nav-key 420ms ease-in-out; }
+[data-motion="chip"]:hover:enabled .motion-icon > :nth-child(14) { animation: nav-pop 420ms var(--ease-ui); }
+
+/* Gear turns */
+[data-motion="gear"]:hover:enabled .motion-icon { animation: nav-gear 520ms var(--ease-ui); }
+
+/* Eye blinks */
+[data-motion="eye"]:hover:enabled .motion-icon { animation: nav-blink 360ms ease-in-out; }
+
+/* Arrows move the way they point */
+[data-motion="back"]:hover:enabled .motion-icon { animation: nav-nudge-left 380ms ease-in-out; }
+[data-motion="insert"]:hover:enabled .motion-icon > :not(:nth-child(3)) { animation: nav-nudge-down 420ms ease-in-out; }
+[data-motion="paste"]:hover:enabled .motion-icon > :nth-child(1),
+[data-motion="paste"]:hover:enabled .motion-icon > :nth-child(3) { animation: nav-nudge-right 420ms ease-in-out; }
+
+/* Copy: the top sheet lifts off the stack */
+[data-motion="copy"]:hover:enabled .motion-icon > :nth-child(1) { animation: nav-lift 420ms ease-in-out; }
+
+/* Spark twinkles */
+[data-motion="spark"]:hover:enabled .motion-icon { animation: nav-spark 560ms var(--ease-ui); }
+
+@keyframes nav-draw { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+@keyframes nav-draw-check { from { stroke-dashoffset: 9; } to { stroke-dashoffset: 0; } }
+@keyframes nav-pop { 0% { transform: scale(0.75); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes nav-slide-left { 50% { transform: translateX(-5px); } }
+@keyframes nav-slide-right { 50% { transform: translateX(6px); } }
+@keyframes nav-key { 50% { opacity: 0.15; } }
+@keyframes nav-turn { to { transform: rotate(360deg); } }
+@keyframes nav-globe { 50% { transform: scaleX(0.05); } }
+@keyframes nav-grow { from { transform: scaleY(0.15); } to { transform: scaleY(1); } }
+@keyframes nav-write { 30% { transform: translate(-1.5px, 1px) rotate(-6deg); } 65% { transform: translate(2px, 0.5px) rotate(4deg); } }
+@keyframes nav-gear { to { transform: rotate(120deg); } }
+@keyframes nav-blink { 50% { transform: scaleY(0.1); } }
+@keyframes nav-nudge-left { 50% { transform: translateX(-3px); } }
+@keyframes nav-nudge-right { 50% { transform: translateX(3px); } }
+@keyframes nav-nudge-down { 50% { transform: translateY(3px); } }
+@keyframes nav-lift { 50% { transform: translate(-3px, -3px); } }
+@keyframes nav-spark { 50% { transform: rotate(90deg) scale(1.35); } 100% { transform: rotate(180deg) scale(1); } }

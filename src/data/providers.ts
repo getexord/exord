@@ -89,15 +89,3 @@ export const PROVIDERS: ProviderDef[] = [
 export function getProvider(id: string): ProviderDef | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
-
-export function inferProviderId(provider: string, customUrl: string): string {
-  if (provider && provider !== "custom") {
-    const direct = PROVIDERS.find((p) => !p.disabled && p.id === provider);
-    if (direct) return direct.id;
-  }
-  const match = PROVIDERS.find(
-    (p) => p.id !== "openrouter" && p.id !== "custom" && p.baseUrl && p.baseUrl === customUrl
-  );
-  if (match) return match.id;
-  return "custom";
-}

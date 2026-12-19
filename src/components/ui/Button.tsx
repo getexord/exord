@@ -14,7 +14,7 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    "inline-flex items-center justify-center font-medium transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] cursor-pointer select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-fg)] disabled:border-transparent disabled:cursor-not-allowed disabled:pointer-events-none";
+    "inline-flex items-center justify-center font-medium transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] cursor-pointer select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-fg)] disabled:border-transparent disabled:cursor-not-allowed disabled:pointer-events-none";
 
   const sizeStyles =
     size === "sm"
@@ -24,7 +24,7 @@ export const Button: React.FC<ButtonProps> = ({
   let variantStyles = "";
   if (variant === "primary") {
     variantStyles =
-      "liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] hover:bg-[var(--btn-primary-hover-bg)] active:bg-[var(--butter-press)]";
+      "liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] hover:bg-[var(--btn-primary-hover-bg)] active:bg-[var(--btn-primary-hover-bg)]";
   } else if (variant === "secondary") {
     variantStyles =
       "liquid-glass bg-transparent text-[var(--btn-secondary-fg)] border border-[var(--btn-secondary-border)] hover:bg-[var(--btn-secondary-hover-bg)]";

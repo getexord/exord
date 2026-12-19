@@ -119,7 +119,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="text-[11px] text-[var(--link)] hover:underline cursor-pointer font-medium w-fit focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
+            className="liquid-glass rounded-full px-3 py-1.5 text-[11px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-colors cursor-pointer w-fit focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
           >
             {t("popup.rail_open_settings")}
           </button>
@@ -137,7 +137,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
               className={`w-full px-2.5 py-1.5 rounded-lg flex items-center gap-2.5 text-left transition-colors cursor-pointer disabled:cursor-wait ${
                 profile.isActive
                   ? "bg-[var(--surface-2)] text-[var(--text)]"
-                  : "text-[var(--text-muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--text)]"
+                  : "text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]"
               }`}
             >
               <ProviderMark providerId={profile.providerId} size="sm" />
@@ -145,12 +145,19 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
                 <div className="text-xs font-medium truncate text-[var(--text)]">
                   {t(`settings.provider.${profile.providerId}`)}
                 </div>
-                <div className="text-[10px] font-mono truncate text-[var(--text-muted)]">
-                  {profile.primaryModel}
+                <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--text-muted)]">
+                  {profile.primaryModel && (
+                    <ProviderMark
+                      providerId={profile.providerId}
+                      modelId={profile.primaryModel}
+                      size="xs"
+                    />
+                  )}
+                  <span className="truncate">{profile.primaryModel}</span>
                 </div>
               </div>
               {profile.isActive && (
-                <Check className="w-3.5 h-3.5 text-[var(--butter)] shrink-0" />
+                <Check className="w-3.5 h-3.5 text-[var(--mark)] shrink-0" />
               )}
             </button>
 
@@ -169,16 +176,21 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
                       <span
                         className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 ${
                           selected
-                            ? "border-[var(--butter)]"
-                            : "border-[var(--border-strong)] group-hover:border-[var(--butter)]"
+                            ? "border-[var(--mark)]"
+                            : "border-[var(--border-strong)] group-hover:border-[var(--mark)]"
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            selected ? "bg-[var(--butter)]" : "bg-transparent"
+                            selected ? "bg-[var(--mark)]" : "bg-transparent"
                           }`}
                         />
                       </span>
+                      <ProviderMark
+                        providerId={profile.providerId}
+                        modelId={modelId}
+                        size="xs"
+                      />
                       <span
                         className={`font-mono text-[10.5px] truncate ${
                           selected

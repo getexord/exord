@@ -70,7 +70,7 @@ export const Eyebrow: React.FC<{
   className?: string;
 }> = ({ children, className = "" }) => (
   <span
-    className={`text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--eyebrow)] select-none ${className}`}
+    className={`text-[12px] font-medium text-[var(--eyebrow)] select-none ${className}`}
   >
     {children}
   </span>
@@ -114,8 +114,6 @@ export interface SettingsGroupProps {
   className?: string;
   /** Padding inside the card. Defaults to none (rows fill the card edge-to-edge). */
   padded?: boolean;
-  /** Render the grouped container as a full pill instead of a rounded card. */
-  pill?: boolean;
 }
 
 /**
@@ -127,16 +125,11 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
   eyebrow,
   className = "",
   padded = false,
-  pill = false,
 }) => (
   <div className={`flex flex-col gap-2.5 ${className}`}>
     {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
     <div
-      className={`${
-        pill
-          ? "liquid-glass rounded-full bg-[var(--card-surface)] border border-[var(--card-border)]"
-          : "liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)]"
-      } overflow-hidden divide-y divide-[var(--hairline)] ${
+      className={`liquid-glass rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] overflow-hidden divide-y divide-[var(--hairline)] ${
         padded ? "p-3" : ""
       }`}
     >
@@ -275,7 +268,7 @@ export const CountAddPill: React.FC<{
       disabled={disabled}
       title={addTitle}
       aria-label={addLabel}
-      className="w-8 flex items-center justify-center rounded-r-full text-[var(--text)] hover:bg-[var(--butter)]/15 hover:text-[var(--gold-accent)] transition-[background-color,color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+      className="w-8 flex items-center justify-center rounded-r-full text-[var(--text)] hover:bg-[var(--tint-gold)] hover:text-[var(--gold-accent)] transition-[background-color,color,transform] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
     >
       <Plus className="w-4 h-4 stroke-[2.2]" />
     </button>
@@ -298,9 +291,9 @@ export const IconButton: React.FC<IconButtonProps> = ({
 }) => {
   const tone =
     variant === "primary"
-      ? "text-[var(--text)] hover:bg-[var(--butter)]/15 hover:text-[var(--gold-accent)]"
+      ? "text-[var(--text)] hover:bg-[var(--tint-gold)] hover:text-[var(--gold-accent)]"
       : variant === "danger"
-      ? "text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger)]/10"
+      ? "text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--tint-danger)]"
       : "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--nav-hover-bg)]";
   return (
     <button

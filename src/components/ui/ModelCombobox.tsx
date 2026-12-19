@@ -309,7 +309,7 @@ export const ModelCombobox: React.FC<ModelComboboxProps> = ({
             }
           }}
           onKeyDown={handleKeyDown}
-          className="liquid-glass w-full h-[40px] min-h-[40px] pl-10 pr-9 py-2 font-mono text-xs rounded-full bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] placeholder:text-[var(--text-muted)] transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] focus:outline-none focus:ring-1 focus:ring-[#F5D076]/40 focus:border-[var(--butter)]"
+          className="liquid-glass w-full h-[40px] min-h-[40px] pl-10 pr-9 py-2 font-mono text-xs rounded-full bg-[var(--card-surface-recess)] text-[var(--text)] border border-[var(--card-border)] placeholder:text-[var(--text-muted)] transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] focus:outline-none focus:ring-1 focus:ring-[var(--input-focus-ring)] focus:border-[var(--mark)]"
         />
         <button
           type="button"
@@ -366,7 +366,7 @@ export const ModelCombobox: React.FC<ModelComboboxProps> = ({
                   fetchModels(true);
                 }}
                 disabled={loading}
-                className="flex items-center gap-1 text-[11px] text-[var(--link)] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 rounded px-1 cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-1 text-[11px] text-[var(--link)] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded px-1 cursor-pointer disabled:opacity-50"
               >
                 <RotateCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
                 {t("model.refresh")}

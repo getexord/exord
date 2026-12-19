@@ -43,8 +43,8 @@ function renderFormattedText(text: string): React.ReactNode {
 }
 
 const BADGE_TONE: Record<ReleaseSectionKind, string> = {
-  added: "bg-[var(--success)]/15 text-[var(--success)]",
-  fixed: "bg-[var(--butter)]/15 text-[var(--keycap-trigger-text)]",
+  added: "bg-[var(--tint-success)] text-[var(--success)]",
+  fixed: "bg-[var(--tint-gold)] text-[var(--keycap-trigger-text)]",
   other: "bg-[var(--nav-hover-bg)] text-[var(--text-muted)]",
 };
 
@@ -94,7 +94,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
       onClick={() => {
         if (!isInstalling) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay)] select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -108,7 +108,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
             >
               {t("updater.modal_heading")}
             </h2>
-            <span className="font-mono text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--butter)]/15 border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] tabular-nums shrink-0">
+            <span className="font-mono text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--tint-gold)] border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] tabular-nums shrink-0">
               v{version.replace(/^v/i, "")}
             </span>
           </div>
@@ -153,7 +153,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                             section.kind === "added"
                               ? "bg-[var(--success)]"
                               : section.kind === "fixed"
-                              ? "bg-[var(--butter)]"
+                              ? "bg-[var(--mark)]"
                               : "bg-[var(--text-muted)]"
                           }`}
                         />
@@ -208,7 +208,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
               type="button"
               onClick={onInstall}
               disabled={isInstalling}
-              className="bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs h-9 px-5 rounded-full hover:bg-[var(--butter-press)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed"
+              className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs h-9 px-5 rounded-full hover:bg-[var(--btn-primary-hover-bg)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed"
             >
               {isInstalling ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />

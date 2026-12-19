@@ -20,20 +20,20 @@ Unverified providers or providers without a documented models endpoint are marke
 ## Provider Logos and Trademark Permissions
 
 Check of `assets/providers/`: no third-party raster logo files are bundled in the repository.
-Per Exord design rules and trademark policy, `src/components/ui/ProviderMark.tsx` uses monochrome `currentColor` icons from `@icons-pack/react-simple-icons` where available and neutral SVG/letter marks (`--surface-2` and `--text`) otherwise, without bundling proprietary corporate brand assets.
+`src/components/ui/ProviderMark.tsx` shows each provider with its own logo in color, drawn as inline SVG and used only to identify that provider in lists. The shapes come from `@icons-pack/react-simple-icons` and, where that set is missing or outdated, from LobeHub Icons 1.107.0 (MIT, path data copied to `src/components/ui/providerLogos.tsx`, no new dependency). Model names carry the logo of whoever made the model, not of the API that serves it (a Qwen model on Groq shows the Qwen logo); the mapping is in `ProviderMark.tsx`, the extra logos in `src/components/ui/modelLogos.ts` (same LobeHub source), and an unknown model on a multi-vendor API gets a neutral letter. An icon license does not grant trademark rights: the permission column below still applies, and using the logos is a decision of the project owner (19.12.2026).
 
 | Provider | Official Brand Guidelines URL | Official Logo Usage Permitted? | Used Representation | Reason / Policy Reference |
 |---|---|---|---|---|
-| OpenRouter | https://openrouter.ai | Not documented | Neutral letter mark ("O") | No explicit third-party open software redistribution license. Neutral letter mark used. |
-| OpenAI | https://openai.com/brand | No (explicitly requires prior written permission) | Neutral letter mark ("O") | OpenAI brand policy forbids third-party apps from embedding logos without contract. |
-| Google Gemini | https://about.google/brand-resource-center/ | No (requires explicit written consent) | Neutral letter mark ("G") | Google brand terms require explicit partnership agreement to redistribute logos. |
-| Groq | https://groq.com | Not documented | Neutral letter mark ("G") | Permission not documented. Neutral letter mark used. |
-| Mistral | https://mistral.ai | Not documented | Neutral letter mark ("M") | Permission not documented. Neutral letter mark used. |
-| DeepSeek | https://deepseek.com | Not documented | Neutral letter mark ("D") | Permission not documented. Neutral letter mark used. |
-| Together | https://www.together.ai | Not documented | Neutral letter mark ("T") | Permission not documented. Neutral letter mark used. |
-| Ollama | https://ollama.com | Not documented | Neutral letter mark ("O") | Permission not documented. Neutral letter mark used. |
-| LM Studio | https://lmstudio.ai | Not documented | Neutral letter mark ("L") | Permission not documented. Neutral letter mark used. |
-| Anthropic | https://www.anthropic.com | Prohibited | Neutral letter mark ("A") | Exord design rules forbid any shapes resembling Anthropic/Claude logos. |
-| Custom URL | N/A | N/A | Neutral letter mark ("C") | Custom user-provided endpoint. |
+| OpenRouter | https://openrouter.ai | Not documented | Logo (LobeHub Icons) | No explicit third-party open software redistribution license. |
+| OpenAI | https://openai.com/brand | No (explicitly requires prior written permission) | Logo (LobeHub Icons), text color | OpenAI brand policy forbids third-party apps from embedding logos without contract. |
+| Google Gemini | https://about.google/brand-resource-center/ | No (requires explicit written consent) | Logo (LobeHub Icons) | Google brand terms require explicit partnership agreement to redistribute logos. |
+| Groq | https://groq.com | Not documented | Logo (LobeHub Icons) | Permission not documented. |
+| Mistral | https://mistral.ai | Not documented | Logo (LobeHub Icons) | Permission not documented. |
+| DeepSeek | https://deepseek.com | Not documented | Logo (Simple Icons) | Permission not documented. |
+| Together | https://www.together.ai | Not documented | Logo (LobeHub Icons) | Permission not documented. |
+| Ollama | https://ollama.com | Not documented | Logo (Simple Icons), text color | Permission not documented. |
+| LM Studio | https://lmstudio.ai | Not documented | Logo (Simple Icons) | Permission not documented. |
+| Anthropic | https://www.anthropic.com | Prohibited | Logo (Simple Icons), next to Anthropic models only | Exord design rules forbid any shapes resembling Anthropic/Claude logos. |
+| Custom URL | N/A | N/A | Neutral globe | Custom user-provided endpoint. |
 
-**Conclusion**: Proprietary third-party logo files are not bundled in the repository. Exord uses monochrome `currentColor` icons (`@icons-pack/react-simple-icons`) and neutral letter/SVG marks in compliance with design rules and trademark policy.
+**Conclusion**: No official brand files are bundled. The logos are redrawn shapes from open icon sets; OpenAI, Google and Anthropic ask for prior permission, so replace them with neutral marks (`ProviderMark` without a matching key) if an owner objects.

@@ -63,7 +63,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
       return (
         <span
           aria-hidden="true"
-          className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center bg-[var(--success)]/15 border border-[var(--success)] text-[var(--success)] mt-0.5"
+          className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center bg-[var(--tint-success)] border border-[var(--success)] text-[var(--success)] mt-0.5"
         >
           <Check className="w-3.5 h-3.5 stroke-[2.5]" />
         </span>
@@ -80,11 +80,11 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
   };
 
   return (
-    <div className="w-full flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-8 bg-[var(--bg)]">
-      <div className="w-full max-w-[560px] flex flex-col items-center gap-6 settings-enter">
+    <div className="w-full flex-1 shrink-0 flex flex-col items-center justify-center px-8 py-3">
+      <div className="w-full max-w-[560px] flex flex-col items-center gap-4 settings-enter">
         {/* Header: subtle brand mark + title + short 2-sentence intro */}
-        <div className="flex flex-col items-center text-center gap-3">
-          {!hideMascot && <Mascot state="idle" size={64} />}
+        <div className="flex flex-col items-center text-center gap-2">
+          {!hideMascot && <Mascot state="idle" size={60} />}
 
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[22px] font-semibold text-[var(--text)] tracking-tight leading-tight">
@@ -99,7 +99,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
         {/* Minimalist 3-step glass card */}
         <section
           aria-label={t("onboarding.title")}
-          className="liquid-glass w-full rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] divide-y divide-[var(--hairline)] overflow-hidden"
+          className="liquid-glass w-full rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] divide-y divide-[var(--hairline)] overflow-hidden"
         >
           {/* Compact card top bar with inline EN / PL language switcher */}
           <div className="px-5 py-2.5 flex items-center justify-between gap-3 bg-[var(--subpanel-surface)]">
@@ -135,7 +135,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
           </div>
 
           {/* Step 1 */}
-          <div className="px-5 py-4 flex items-start gap-3.5">
+          <div className="px-5 py-3.5 flex items-start gap-3.5">
             {renderStepBadge(1, hasProvider)}
             <div className="flex-1 min-w-0 flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -205,7 +205,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
           </div>
 
           {/* Step 2 */}
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="px-5 py-3.5 flex items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
               {renderStepBadge(2, hasProject)}
               <div className="flex flex-col gap-0.5 min-w-0">
@@ -228,7 +228,7 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
           </div>
 
           {/* Step 3 */}
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="px-5 py-3.5 flex items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
               {renderStepBadge(3, hasTestedShortcut)}
               <div className="flex flex-col gap-0.5 min-w-0">

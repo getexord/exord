@@ -33,7 +33,7 @@ export const Input: React.FC<InputProps> = ({
         spellCheck={props.spellCheck ?? false}
         autoCorrect={props.autoCorrect ?? "off"}
         autoCapitalize={props.autoCapitalize ?? "off"}
-        className={`liquid-glass w-full h-[40px] min-h-[40px] px-4 py-2 text-sm rounded-full bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] placeholder:text-[var(--text-muted)] transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] focus:outline-none focus:ring-1 focus:ring-[#F5D076]/40 focus:border-[var(--butter)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-fg)] disabled:cursor-not-allowed ${
+        className={`liquid-glass w-full h-[40px] min-h-[40px] px-4 py-2 text-sm rounded-full bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] placeholder:text-[var(--text-muted)] transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] focus:outline-none focus:ring-1 focus:ring-[var(--input-focus-ring)] focus:border-[var(--mark)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-fg)] disabled:cursor-not-allowed ${
           mono ? "font-mono text-xs" : ""
         } ${error ? "border-[var(--danger)]" : ""} ${className}`}
         {...props}

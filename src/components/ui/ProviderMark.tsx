@@ -2,20 +2,27 @@ import React from "react";
 import {
   SiAnthropic,
   SiGoogle,
-  SiGooglegemini,
   SiMeta,
   SiOllama,
   SiDeepseek,
-  SiMistralai,
-  SiOpenrouter,
   SiLmstudio,
 } from "@icons-pack/react-simple-icons";
+import {
+  GeminiLogo,
+  GroqLogo,
+  MistralLogo,
+  OpenAiLogo,
+  OpenRouterLogo,
+  TogetherLogo,
+} from "./providerLogos";
+import { MODEL_LOGOS, type LogoPath, type ModelLogoKey } from "./modelLogos";
 
 export interface ProviderMarkProps {
   letter?: string;
   providerId?: string;
   modelId?: string;
-  size?: "sm" | "md";
+  /** `xs` sits inline next to a model name. */
+  size?: "xs" | "sm" | "md";
   className?: string;
 }
 
@@ -32,89 +39,132 @@ export type RecognizedProviderKey =
   | "openrouter"
   | "together"
   | "lmstudio"
-  | "custom";
+  | "custom"
+  | ModelLogoKey;
 
+/** Who made the model, from the vendor part of ids like `qwen/qwen3-32b`. */
+const VENDOR_ICONS: Record<string, RecognizedProviderKey> = {
+  "01-ai": "yi",
+  alibaba: "qwen",
+  allenai: "ai2",
+  amazon: "nova",
+  anthropic: "anthropic",
+  "arcee-ai": "arcee",
+  baidu: "baidu",
+  bytedance: "bytedance",
+  "bytedance-seed": "bytedance",
+  cohere: "cohere",
+  coherelabs: "cohere",
+  deepseek: "deepseek",
+  "deepseek-ai": "deepseek",
+  google: "gemini",
+  groq: "groq",
+  "ibm-granite": "ibm",
+  inception: "inception",
+  liquid: "liquid",
+  liquidai: "liquid",
+  lmstudio: "lmstudio",
+  meta: "meta",
+  "meta-llama": "meta",
+  microsoft: "microsoft",
+  minimax: "minimax",
+  minimaxai: "minimax",
+  mistral: "mistral",
+  mistralai: "mistral",
+  moonshotai: "kimi",
+  nvidia: "nvidia",
+  ollama: "ollama",
+  openai: "openai",
+  openrouter: "openrouter",
+  perplexity: "perplexity",
+  qwen: "qwen",
+  stepfun: "stepfun",
+  "stepfun-ai": "stepfun",
+  tencent: "tencent",
+  together: "together",
+  "x-ai": "grok",
+  xai: "grok",
+  "z-ai": "zai",
+  "zai-org": "zai",
+};
+
+/**
+ * Model families by name, for ids without a known vendor. The first match
+ * wins: distilled and tuned models (`deepseek-r1-distill-llama`,
+ * `llama-nemotron`) come before the base model they also mention.
+ */
+const FAMILY_ICONS: Array<[RegExp, RecognizedProviderKey]> = [
+  [/deepseek/, "deepseek"],
+  [/nemotron/, "nvidia"],
+  [/qwen|\bqwq|\bqvq/, "qwen"],
+  [/kimi|moonshot/, "kimi"],
+  [/\b(chat)?glm/, "zai"],
+  [/grok/, "grok"],
+  [/gemini|gemma/, "gemini"],
+  [/claude/, "anthropic"],
+  [/gpt-|chatgpt|whisper|dall-e|(^|\/)o\d(-|:|$)/, "openai"],
+  [/mistral|mixtral|ministral|codestral|devstral|magistral|pixtral|voxtral/, "mistral"],
+  [/llama/, "meta"],
+  [/\bphi-?\d/, "microsoft"],
+  [/(^|\/)(command|c4ai|aya)\b/, "cohere"],
+  [/(^|\/)sonar\b/, "perplexity"],
+  [/minimax/, "minimax"],
+  [/(^|\/)nova-/, "nova"],
+  [/ernie/, "baidu"],
+  [/doubao|(^|\/)seed-/, "bytedance"],
+  [/hunyuan/, "tencent"],
+  [/(^|\/)step-?\d/, "stepfun"],
+  [/(^|\/)yi-/, "yi"],
+  [/(^|\/)lfm/, "liquid"],
+  [/(^|\/)mercury/, "inception"],
+  [/arcee/, "arcee"],
+  [/olmo/, "ai2"],
+  [/granite/, "ibm"],
+  [/(^|\/)compound/, "groq"],
+];
+
+const PROVIDER_ICONS = new Set<string>([
+  "openai",
+  "anthropic",
+  "gemini",
+  "google",
+  "groq",
+  "mistral",
+  "meta",
+  "ollama",
+  "deepseek",
+  "openrouter",
+  "together",
+  "lmstudio",
+  "custom",
+]);
+
+/** APIs that serve their own models only, so their logo fits any model id. */
+const FIRST_PARTY = new Set(["openai", "gemini", "mistral", "deepseek"]);
+
+/**
+ * With a model id this is the logo of the model, whoever serves it. An unknown
+ * model on a host such as Groq or OpenRouter gives null (a neutral letter)
+ * instead of the logo of the host.
+ */
 export function resolveProviderIconKey(
   providerId?: string,
   modelId?: string
 ): RecognizedProviderKey | null {
-  const normModel = (modelId || "").toLowerCase();
-  const normProvider = (providerId || "").toLowerCase();
+  const model = (modelId || "").trim().toLowerCase();
+  const provider = (providerId || "").toLowerCase();
 
-  if (normModel) {
-    if (
-      normModel.startsWith("openai/") ||
-      normModel.includes("gpt-") ||
-      normModel.includes("o1-") ||
-      normModel.includes("o3-") ||
-      normModel.includes("chatgpt")
-    ) {
-      return "openai";
-    }
-    if (
-      normModel.startsWith("anthropic/") ||
-      normModel.includes("claude")
-    ) {
-      return "anthropic";
-    }
-    if (
-      normModel.startsWith("google/") ||
-      normModel.includes("gemini") ||
-      normModel.includes("gemma")
-    ) {
-      return "gemini";
-    }
-    if (
-      normModel.startsWith("meta-llama/") ||
-      normModel.startsWith("meta/") ||
-      normModel.includes("llama")
-    ) {
-      return "meta";
-    }
-    if (
-      normModel.startsWith("mistralai/") ||
-      normModel.startsWith("mistral/") ||
-      normModel.includes("mistral") ||
-      normModel.includes("mixtral") ||
-      normModel.includes("codestral")
-    ) {
-      return "mistral";
-    }
-    if (
-      normModel.startsWith("deepseek/") ||
-      normModel.includes("deepseek")
-    ) {
-      return "deepseek";
-    }
-    if (normModel.startsWith("groq/")) {
-      return "groq";
-    }
-    if (normModel.startsWith("ollama/")) {
-      return "ollama";
-    }
-    if (normModel.startsWith("together/")) {
-      return "together";
-    }
-    if (normModel.startsWith("lmstudio/")) {
-      return "lmstudio";
-    }
+  if (model) {
+    const vendor = model.includes("/") ? model.split("/")[0] : "";
+    if (Object.prototype.hasOwnProperty.call(VENDOR_ICONS, vendor)) return VENDOR_ICONS[vendor];
+    const family = FAMILY_ICONS.find(([pattern]) => pattern.test(model));
+    if (family) return family[1];
+    if (!FIRST_PARTY.has(provider)) return null;
   }
 
-  if (normProvider === "openai") return "openai";
-  if (normProvider === "anthropic") return "anthropic";
-  if (normProvider === "gemini") return "gemini";
-  if (normProvider === "google") return "google";
-  if (normProvider === "groq") return "groq";
-  if (normProvider === "mistral") return "mistral";
-  if (normProvider === "ollama") return "ollama";
-  if (normProvider === "deepseek") return "deepseek";
-  if (normProvider === "openrouter") return "openrouter";
-  if (normProvider === "meta") return "meta";
-  if (normProvider === "together") return "together";
-  if (normProvider === "lmstudio") return "lmstudio";
-  if (normProvider === "custom") return "custom";
-
-  return null;
+  return PROVIDER_ICONS.has(provider)
+    ? (provider as RecognizedProviderKey)
+    : null;
 }
 
 function FullColorProviderIcon({
@@ -126,30 +176,22 @@ function FullColorProviderIcon({
 }) {
   switch (name) {
     case "openai":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="#10A37F">
-          <path d="M22.28 9.82a6 6 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a6 6 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 6 6 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A6.07 6.07 0 0 0 19.03 19.8a6 6 0 0 0 4-2.9 6.05 6.05 0 0 0-.75-7.08zm-9.02 12.61a4.5 4.5 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .4-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.5 4.5zm-9.66-4.13a4.5 4.5 0 0 1-.53-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.85-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.5 4.5 0 0 1 2.37-1.98v5.69a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0l-4.83-2.79A4.5 4.5 0 0 1 2.34 7.9zm16.1 3.86l-5.84-3.38 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.1v-5.67a.8.8 0 0 0-.4-.68zm2.01-3.03l-.14-.08-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.18 2.68zm-8.45 4.55l-2.45-1.41 2.45-1.42 2.45 1.42z" />
-        </svg>
-      );
+      return <OpenAiLogo className={className} />;
 
     case "anthropic":
       return <SiAnthropic color="#D97757" className={className} />;
 
     case "gemini":
-      return <SiGooglegemini color="#818CF8" className={className} />;
+      return <GeminiLogo className={className} />;
 
     case "google":
       return <SiGoogle color="#4285F4" className={className} />;
 
     case "groq":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="#F55036">
-          <path d="M12 3a9 9 0 0 0-9 9c0 4.97 4.03 9 9 9a8.98 8.98 0 0 0 8.05-5H17.5a6.5 6.5 0 1 1 0-8h2.55A8.98 8.98 0 0 0 12 3zm1 7h5v2h-5z" />
-        </svg>
-      );
+      return <GroqLogo className={className} />;
 
     case "mistral":
-      return <SiMistralai color="#FA520F" className={className} />;
+      return <MistralLogo className={className} />;
 
     case "meta":
       return <SiMeta color="#0467DF" className={className} />;
@@ -161,26 +203,10 @@ function FullColorProviderIcon({
       return <SiDeepseek color="#4D6BFE" className={className} />;
 
     case "openrouter":
-      return <SiOpenrouter color="#6366F1" className={className} />;
+      return <OpenRouterLogo className={className} />;
 
     case "together":
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className={className}
-          fill="none"
-          stroke="#38BDF8"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-        >
-          <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-24 12 12)" />
-          <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(52 12 12)" />
-          <circle cx="12" cy="12" r="2.1" fill="#38BDF8" stroke="none" />
-          <circle cx="19.3" cy="8.4" r="1.5" fill="#38BDF8" stroke="none" />
-          <circle cx="5.2" cy="15.9" r="1.3" fill="#38BDF8" stroke="none" />
-        </svg>
-      );
+      return <TogetherLogo className={className} />;
 
     case "lmstudio":
       return <SiLmstudio color="#A78BFA" className={className} />;
@@ -201,6 +227,22 @@ function FullColorProviderIcon({
           <path d="M12 3.5c2.3 2.3 3.4 5.1 3.4 8.5s-1.1 6.2-3.4 8.5c-2.3-2.3-3.4-5.1-3.4-8.5S9.7 5.8 12 3.5Z" />
         </svg>
       );
+
+    default: {
+      const paths: LogoPath[] = MODEL_LOGOS[name];
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className={className}
+          fill="currentColor"
+        >
+          {paths.map(({ d, fill }) => (
+            <path key={d} d={d} fill={fill} />
+          ))}
+        </svg>
+      );
+    }
   }
 }
 
@@ -213,21 +255,22 @@ export const ProviderMark: React.FC<ProviderMarkProps> = ({
 }) => {
   const iconKey = resolveProviderIconKey(providerId, modelId);
   const fallbackLetter = (
+    (modelId && modelId.trim().split("/").pop()?.[0]) ||
     letter ||
-    (modelId && modelId.split("/").pop()?.[0]) ||
     (providerId && providerId[0]) ||
     "?"
   ).toUpperCase();
 
-  // Uniform badge slot: 28x28 flex-centered, inner SVG 18px (sm) / 20px (md).
-  const innerSizeClass = size === "sm" ? "w-[18px] h-[18px]" : "w-5 h-5";
+  // Badge slot: 28x28 with an 18px (sm) / 20px (md) logo, or 16x16 with 14px (xs).
+  const slotClass = size === "xs" ? "w-4 h-4" : "w-7 h-7";
+  const innerSizeClass =
+    size === "xs" ? "w-3.5 h-3.5" : size === "sm" ? "w-[18px] h-[18px]" : "w-5 h-5";
 
   if (iconKey) {
     return (
       <span
         aria-hidden="true"
-        className={`inline-flex w-7 h-7 items-center justify-center shrink-0 select-none ${className}`}
-        style={iconKey === "ollama" ? { color: "var(--text)" } : undefined}
+        className={`inline-flex ${slotClass} items-center justify-center shrink-0 select-none text-[var(--text)] ${className}`}
       >
         <FullColorProviderIcon name={iconKey} className={innerSizeClass} />
       </span>
@@ -237,7 +280,7 @@ export const ProviderMark: React.FC<ProviderMarkProps> = ({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex w-7 h-7 shrink-0 rounded-full bg-[var(--surface-2)] border border-[var(--border)] items-center justify-center font-semibold text-[12px] text-[var(--text)] select-none ${className}`}
+      className={`inline-flex ${slotClass} shrink-0 rounded-full bg-[var(--surface-2)] border border-[var(--border)] items-center justify-center font-sans font-semibold ${size === "xs" ? "text-[9px]" : "text-[12px]"} text-[var(--text)] select-none ${className}`}
     >
       {fallbackLetter}
     </span>

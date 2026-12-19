@@ -33,9 +33,9 @@ export const BlockingPrivacyPreviewModal: React.FC<
       role="dialog"
       aria-modal="true"
       aria-labelledby="privacy-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay)] select-none"
     >
-      <div className="liquid-glass relative w-full max-w-[620px] max-h-[90vh] flex flex-col rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] p-6 text-xs font-sans overflow-hidden">
+      <div className="liquid-glass glass-popover relative w-full max-w-[620px] max-h-[90vh] flex flex-col rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] p-6 text-xs font-sans overflow-hidden">
         <div className="flex items-start justify-between pb-4 shrink-0">
           <div>
             <h2
@@ -157,7 +157,7 @@ export const BlockingPrivacyPreviewModal: React.FC<
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
               disabled={isGenerating}
-              className="mt-0.5 rounded border-[var(--border-strong)] accent-[var(--butter)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+              className="mt-0.5 rounded border-[var(--border-strong)] accent-[var(--mark)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
             />
             <span className="text-xs text-[var(--text)] leading-snug">
               {t("projects.preview.consent_checkbox", { provider: providerName })}
@@ -179,7 +179,7 @@ export const BlockingPrivacyPreviewModal: React.FC<
             type="button"
             onClick={() => onApprove(consent)}
             disabled={!consent || isGenerating}
-            className="px-5 py-2.5 text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] hover:bg-[var(--butter-press)] rounded-full transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.98]"
+            className="px-5 py-2.5 text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] hover:bg-[var(--btn-primary-hover-bg)] rounded-full transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.98]"
           >
             {isGenerating ? (
               <>

@@ -81,7 +81,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
           type="button"
           onClick={onInstall}
           disabled={isInstalling}
-          className="flex-1 justify-center bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-[12px] px-3.5 py-1.5 rounded-full hover:bg-[var(--butter-press)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed whitespace-nowrap"
+          className="flex-1 justify-center liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-[12px] px-3.5 py-1.5 rounded-full hover:bg-[var(--btn-primary-hover-bg)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-75 disabled:cursor-not-allowed whitespace-nowrap"
         >
           {isInstalling ? (
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />

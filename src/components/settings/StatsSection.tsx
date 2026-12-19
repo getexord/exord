@@ -97,13 +97,13 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
     mediumCount === 0 &&
     largeCount === 0;
 
-  // Warm categorical swatches for the complexity bar. Color never carries
+  // Ordered ember-to-white ramp for the complexity bar. Color never carries
   // meaning alone: the legend below pairs each swatch with a text label.
   const swatch = {
-    trivial: "var(--success)",
-    small: "var(--teal)",
-    medium: "var(--butter)",
-    large: "var(--warning)",
+    trivial: "var(--ramp-1)",
+    small: "var(--ramp-2)",
+    medium: "var(--ramp-3)",
+    large: "var(--ramp-4)",
     empty: "var(--card-surface-recess)",
   };
 
@@ -148,7 +148,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
 
       {/* Headline counters — one grouped card, vertical hairlines between columns */}
       <div
-        className="liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] px-5 py-4"
+        className="liquid-glass rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] px-5 py-4"
       >
         <div className="grid grid-cols-4 divide-x divide-[var(--hairline)]">
           <div className="flex flex-col pr-3">
@@ -216,7 +216,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
       </div>
 
       {/* Complexity distribution */}
-      <div className="liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] px-5 py-4 flex flex-col gap-2.5">
+      <div className="liquid-glass rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] px-5 py-4 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-[var(--text)]">
             {t("settings.stats.complexity")}

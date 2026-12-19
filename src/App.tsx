@@ -11,11 +11,10 @@ import {
   FolderGit2,
   BarChart3,
   ShieldCheck,
-  ExternalLink,
 } from "lucide-react";
-import { Mascot } from "./components/common/Mascot";
 import { UpdateBanner } from "./components/common/UpdateBanner";
 import { loadCapabilities } from "./utils/capabilities";
+import { useLiquidGlass } from "./utils/liquidGlass";
 import { ReleaseNotesModal } from "./components/common/ReleaseNotesModal";
 import {
   IDLE_UPDATE_PROGRESS,
@@ -30,6 +29,7 @@ import { ShortcutSection } from "./components/settings/ShortcutSection";
 import { AppearanceSection } from "./components/settings/AppearanceSection";
 import { LanguageSection } from "./components/settings/LanguageSection";
 import { PrivacySection } from "./components/settings/PrivacySection";
+import { Sidebar, SidebarItem } from "./components/settings/Sidebar";
 import { StatsSection } from "./components/settings/StatsSection";
 import { PopupView } from "./views/PopupView";
 import { AppSettings } from "./types/settings";
@@ -71,6 +71,15 @@ const VALID_TABS: SettingsNav[] = [
   "privacy",
   "stats",
 ];
+
+/** Compares settings, treating missing, null, empty and false as the same value. */
+const sameSettings = (a: AppSettings, b: AppSettings | null): boolean => {
+  if (!b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof AppSettings
+  >;
+  return [...keys].every((key) => (a[key] || null) === (b[key] || null));
+};
 
 export default function App(): React.ReactElement {
   const { t, i18n } = useTranslation();
@@ -149,6 +158,7 @@ export default function App(): React.ReactElement {
       return false;
     }
   });
+  useLiquidGlass(!isPopup && settings?.glass_surfaces === true);
 
   useEffect(() => {
     const handleHash = () => {
@@ -633,6 +643,12 @@ export default function App(): React.ReactElement {
     showSaveStatus("saved", 2000);
   };
 
+  // The baseline lives in a ref, so re-render to update the save bar.
+  const commitBaseline = (committed: AppSettings) => {
+    initialSettingsRef.current = { ...committed };
+    setSettings((prev) => (prev ? { ...prev } : prev));
+  };
+
   const handleDiscard = () => {
     if (!initialSettingsRef.current) return;
     const reverted = { ...initialSettingsRef.current };
@@ -668,59 +684,61 @@ export default function App(): React.ReactElement {
     );
   }
 
-  const navItems: Array<{
-    id: SettingsNav;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
+  const navItems: Array<SidebarItem<SettingsNav>> = [
     {
       id: "projects",
       label: t("settings.projects.title"),
       icon: FolderGit2,
+      motion: "branch",
     },
     {
       id: "provider",
       label: t("settings.provider.title"),
       icon: SlidersHorizontal,
+      motion: "sliders",
     },
     {
       id: "shortcut",
       label: t("settings.shortcut.title"),
       icon: Keyboard,
+      motion: "keys",
     },
     {
       id: "appearance",
       label: t("settings.appearance.title"),
       icon: Contrast,
+      motion: "turn",
     },
     {
       id: "language",
       label: t("settings.language.title"),
       icon: Globe,
+      motion: "globe",
     },
     {
       id: "privacy",
       label: t("settings.privacy.title"),
       icon: ShieldCheck,
+      motion: "check",
     },
     {
       id: "stats",
       label: t("settings.stats.nav"),
       icon: BarChart3,
+      motion: "bars",
     },
   ];
 
   const isSaved = saveStatus === "saved";
   const isError = saveStatus === "error";
-  const activeIndex = Math.max(
-    0,
-    navItems.findIndex((i) => i.id === activeNav)
-  );
+  // Nothing to save or discard: keep the bar out of the way.
+  const showSaveBar =
+    isSaved || isError || !sameSettings(settings, initialSettingsRef.current);
 
   return (
     <div
       data-glass={settings.glass_surfaces === true ? "on" : "off"}
-      className="w-screen h-screen overflow-hidden bg-[var(--bg)] text-[var(--text)] font-sans antialiased flex flex-row items-stretch rounded-none select-none"
+      className="glass-backdrop relative w-screen h-screen overflow-hidden bg-[var(--bg)] text-[var(--text)] font-sans antialiased flex flex-row items-stretch rounded-none select-none"
     >
       <div
         role="status"
@@ -731,75 +749,9 @@ export default function App(): React.ReactElement {
         {isSaved ? t("settings.saved") : isError ? t("settings.save_error") : ""}
       </div>
 
-      {/* Liquid Glass optical refraction filter (Settings only).
-          feTurbulence builds a lens displacement field; feDisplacementMap bends
-          the backdrop near curved edges, feSpecularLighting adds the rim light. */}
-      <svg
-        aria-hidden="true"
-        focusable="false"
-        className="absolute w-0 h-0 overflow-hidden"
-      >
-        <defs>
-          <filter
-            id="liquid-glass-refraction"
-            x="-20%"
-            y="-20%"
-            width="140%"
-            height="140%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.008 0.012"
-              numOctaves="2"
-              seed="7"
-              result="lensMap"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="lensMap"
-              scale="18"
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="displaced"
-            />
-            <feGaussianBlur
-              in="displaced"
-              stdDeviation="0.35"
-              result="softened"
-            />
-            <feSpecularLighting
-              in="lensMap"
-              surfaceScale="1.6"
-              specularConstant="0.55"
-              specularExponent="18"
-              lightingColor="#ffffff"
-              result="specular"
-            >
-              <feDistantLight azimuth="235" elevation="55" />
-            </feSpecularLighting>
-            <feComposite
-              in="specular"
-              in2="softened"
-              operator="in"
-              result="specularMasked"
-            />
-            <feComposite
-              in="softened"
-              in2="specularMasked"
-              operator="arithmetic"
-              k1="0"
-              k2="1"
-              k3="0.35"
-              k4="0"
-            />
-          </filter>
-        </defs>
-      </svg>
-
       {isOnboardingOpen ? (
         <>
-          <main className="w-full h-full overflow-y-auto custom-scrollbar flex flex-col">
+          <main className="relative z-10 w-full h-full overflow-y-auto custom-scrollbar flex flex-col">
             <QuickStartCard
               hasProvider={(providerCount ?? 0) > 0}
               hasProject={(projectCount ?? 0) > 0}
@@ -820,7 +772,7 @@ export default function App(): React.ReactElement {
             onChange={handleUpdate}
             onSave={(committed) => {
               if (committed) {
-                initialSettingsRef.current = { ...committed };
+                commitBaseline(committed);
               }
             }}
             onProfilesCountChange={handleProfilesCountChange}
@@ -837,134 +789,45 @@ export default function App(): React.ReactElement {
         </>
       ) : (
         <>
-          <aside className="w-[240px] h-full m-0 shrink-0 rounded-tr-3xl rounded-br-3xl rounded-tl-none rounded-bl-none bg-[var(--surface)] border border-[var(--card-border)] flex flex-col justify-between overflow-y-auto custom-scrollbar z-10">
-        <div className="px-5 pt-7 pb-5 flex items-center gap-3 shrink-0">
-          {!settings?.hide_mascot && (
-            <button
-              type="button"
-              onClick={handleMascotClick}
-              disabled={mascotReaction}
-              aria-label={t("mascot.name")}
-              className="cursor-pointer hover:scale-105 active:scale-95 transition-transform duration-[var(--dur-ui)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded-xl shrink-0 select-none"
-              title={t("mascot.name")}
-            >
-              <Mascot state={mascotReaction ? "success" : "idle"} size={38} />
-            </button>
-          )}
-
-          <div className="flex flex-col min-w-0">
-            <h1 className="font-semibold text-[15px] text-[var(--text)] tracking-tight leading-tight">
-              {t("app.title")}
-            </h1>
-            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-              {t("app.subtitle")}
-            </p>
-          </div>
-        </div>
-
-        <nav
-          aria-label={t("settings.nav_label")}
-          className="relative flex-1 px-3 flex flex-col gap-1"
-        >
-          <span
-            aria-hidden="true"
-            className="liquid-glass absolute left-3 right-3 h-10 rounded-full bg-[var(--nav-active-bg)] border border-[var(--card-border)] pointer-events-none"
-            style={{
-              top: 0,
-              transform: `translateY(${activeIndex * 44}px)`,
-              transition:
-                "transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1)",
-            }}
+          <Sidebar
+            items={navItems}
+            activeId={activeNav}
+            onSelect={setActiveNav}
+            hideMascot={Boolean(settings.hide_mascot)}
+            mascotReacting={mascotReaction}
+            onMascotClick={handleMascotClick}
+            onOpenWebsite={() => void handleOpenWebsite()}
+            appVersion={appVersion}
+            updateVersion={availableUpdate?.version.replace(/^v/i, "")}
+            onOpenUpdate={() => setIsReleaseNotesOpen(true)}
+            devLinks={
+              import.meta.env.DEV && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDevTestUpdate}
+                    className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
+                  >
+                    {t("dev.test_update")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDevResetOnboarding}
+                    className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
+                  >
+                    {t("dev.reset_onboarding")}
+                  </button>
+                </>
+              )
+            }
           />
-          {navItems.map((item) => {
-            const isActive = activeNav === item.id;
-            const IconComponent = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveNav(item.id)}
-                className={`relative z-10 flex items-center gap-3 w-full h-10 px-3.5 rounded-full text-[13px] transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] select-none ${
-                  isActive
-                    ? "text-[var(--text)] font-semibold"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)] font-medium"
-                }`}
-              >
-                <IconComponent
-                  className={`w-4 h-4 shrink-0 transition-opacity duration-[var(--dur-ui)] ${
-                    isActive ? "opacity-100" : "opacity-65"
-                  }`}
-                />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
 
-        <div className="mt-auto px-5 pb-6 pt-4 shrink-0 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => void handleOpenWebsite()}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded-md py-1 -mx-1 px-1 w-fit select-none"
-            title={t("website.tooltip")}
-          >
-            <Globe className="w-3.5 h-3.5 shrink-0 opacity-80" />
-            <span className="truncate">{t("website.label")}</span>
-            <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-60" />
-          </button>
-          <div className="flex items-center gap-2 flex-wrap pt-0.5">
-            {appVersion && (
-              <span className="font-mono text-[11px] text-[var(--text-muted)] opacity-60 tabular-nums select-none">
-                v{appVersion}
-              </span>
-            )}
-            {availableUpdate && (
-              <button
-                type="button"
-                onClick={() => setIsReleaseNotesOpen(true)}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[var(--butter)]/15 border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] hover:bg-[var(--butter)]/25 transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] whitespace-nowrap select-none"
-                title={t("updater.whats_new")}
-              >
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-[var(--butter)] shrink-0"
-                />
-                <span>
-                  {t("updater.sidebar_available", {
-                    version: availableUpdate.version.replace(/^v/i, ""),
-                  })}
-                </span>
-              </button>
-            )}
-          </div>
-          {import.meta.env.DEV && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handleDevTestUpdate}
-                className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
-              >
-                {t("dev.test_update")}
-              </button>
-              <button
-                type="button"
-                onClick={handleDevResetOnboarding}
-                className="text-[10.5px] text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-[var(--text)] underline-offset-2 hover:underline transition-opacity duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded select-none"
-              >
-                {t("dev.reset_onboarding")}
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      <main className="relative flex-1 h-full min-w-0 overflow-hidden flex flex-col justify-between bg-[var(--bg)]">
+      <main className="relative flex-1 h-full min-w-0 overflow-hidden flex flex-col justify-between">
         <div
           key={activeNav}
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-10 pt-8 pb-24 flex flex-col"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-10 pt-8 pb-24"
         >
+          <div className="w-full max-w-[760px] mx-auto flex flex-col">
           {activeNav === "projects" && (
             <ProjectsSection
               settings={settings}
@@ -979,7 +842,7 @@ export default function App(): React.ReactElement {
               onChange={handleUpdate}
               onSave={(committed) => {
                 if (committed) {
-                  initialSettingsRef.current = { ...committed };
+                  commitBaseline(committed);
                 }
               }}
               onProfilesCountChange={handleProfilesCountChange}
@@ -1012,41 +875,48 @@ export default function App(): React.ReactElement {
             />
           )}
           {activeNav === "stats" && <StatsSection settings={settings} />}
+          </div>
         </div>
 
-        <footer className="absolute bottom-6 right-10 z-20">
-          <div className="liquid-glass rounded-full bg-[var(--surface)] border border-[var(--card-border)] flex items-center gap-2 pl-5 pr-2 py-2">
-            {isError && (
-              <span className="text-xs text-[var(--danger)] font-medium pr-1">
-                {t("settings.save_error")}
-              </span>
-            )}
+        {showSaveBar && (
+          <footer className="absolute bottom-6 inset-x-10 z-20 flex justify-center pointer-events-none">
+            <div className="w-full max-w-[760px] flex justify-end">
+              <div className="pointer-events-auto liquid-glass glass-popover rounded-full bg-[var(--surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] flex items-center gap-1 p-1.5 settings-enter">
+                {isError && (
+                  <span className="text-xs text-[var(--danger)] font-medium pl-2.5 pr-1">
+                    {t("settings.save_error")}
+                  </span>
+                )}
 
-            <button
-              type="button"
-              onClick={handleDiscard}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--nav-hover-bg)] px-3.5 py-2 rounded-full transition-[background-color,color] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] font-medium active:scale-[0.98]"
-            >
-              {t("settings.discard")}
-            </button>
+                {!isSaved && (
+                  <button
+                    type="button"
+                    onClick={handleDiscard}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--nav-hover-bg)] px-3.5 py-2 rounded-full transition-[background-color,color] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] font-medium active:scale-[0.98]"
+                  >
+                    {t("settings.discard")}
+                  </button>
+                )}
 
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaved}
-              className="bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-5 py-2.5 rounded-full hover:bg-[var(--butter-press)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-80"
-            >
-              {isSaved ? (
-                <>
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>{t("settings.saved")}</span>
-                </>
-              ) : (
-                <span>{t("settings.save")}</span>
-              )}
-            </button>
-          </div>
-        </footer>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={isSaved}
+                  className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-semibold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] active:scale-[0.98] transition-[background-color,transform] duration-[var(--dur-ui)] cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-80"
+                >
+                  {isSaved ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>{t("settings.saved")}</span>
+                    </>
+                  ) : (
+                    <span>{t("settings.save")}</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          </footer>
+        )}
       </main>
         </>
       )}

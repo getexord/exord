@@ -1,0 +1,31 @@
+/* Settings sidebar: icon rail that slides out on hover or keyboard focus.
+   Reduced motion is handled globally in tokens.css. */
+
+.sidebar-slot,
+.sidebar { width: 65px; }
+
+.sidebar {
+  transition:
+    width var(--dur-sidebar) var(--ease-ui) 60ms,
+    box-shadow var(--dur-sidebar) var(--ease-ui) 60ms;
+}
+.sidebar[data-open="true"] {
+  width: 240px;
+  box-shadow: var(--shadow-popup);
+}
+
+.sidebar-label {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity var(--dur-ui) var(--ease-ui),
+    transform var(--dur-sidebar) var(--ease-ui);
+}
+.sidebar[data-open="true"] .sidebar-label {
+  opacity: 1;
+  transform: none;
+  transition-delay: 110ms;
+}
+
+/* Links that only exist for the expanded state stay out of the tab order. */
+.sidebar[data-open="false"] .sidebar-extra { visibility: hidden; }

@@ -68,9 +68,9 @@ export function SegmentedControl<T extends string>({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => onChange(opt.value)}
               onKeyDown={(e) => handleKeyDown(e, i)}
-              className={`flex-1 h-full flex items-center justify-center px-3 py-1 text-xs rounded-full transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] select-none cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 ${
+              className={`flex-1 h-full flex items-center justify-center px-3 py-1 text-xs rounded-full transition-colors duration-[var(--dur-ui)] ease-[cubic-bezier(0.2,0.8,0.2,1)] select-none cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] ${
                 isSelected
-                  ? "bg-[var(--butter)] text-[var(--on-butter)] font-medium border border-[var(--btn-primary-border)]"
+                  ? "bg-[var(--butter)] text-[var(--on-butter)] font-medium border border-transparent"
                   : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] border border-transparent"
               }`}
             >

@@ -54,7 +54,7 @@ export const UpdateProgress: React.FC<UpdateProgressProps> = ({
       {showBar && (
         <div className="w-full h-2 rounded-full bg-[var(--card-surface-recess)] overflow-hidden">
           <div
-            className={`h-full rounded-full bg-[var(--butter)] transition-[width] duration-200 ease-out ${
+            className={`h-full rounded-full bg-[var(--mark)] transition-[width] duration-200 ease-out ${
               indeterminate || phase === "verifying" || phase === "installing"
                 ? "animate-pulse"
                 : ""

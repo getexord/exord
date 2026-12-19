@@ -196,7 +196,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
       <>
         {errorMsg && (
           <div
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] liquid-glass flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--card-surface)] border border-[var(--card-border-strong)] text-[12px] text-[var(--danger)] shadow-lg max-w-[90vw]"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] liquid-glass glass-popover flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--card-surface)] border border-[var(--card-border-strong)] text-[12px] text-[var(--danger)] shadow-lg max-w-[90vw]"
             role="alert"
           >
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -266,7 +266,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
       {!loading && projects.length === 0 && (
         <div
-          className="liquid-glass py-12 px-6 flex flex-col items-center justify-center text-center gap-3 rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)]"
+          className="liquid-glass py-12 px-6 flex flex-col items-center justify-center text-center gap-3 rounded-card bg-[var(--card-surface)] border border-[var(--card-border)]"
         >
           <div className="p-3 rounded-2xl bg-[var(--card-surface-recess)] text-[var(--text-muted)]">
             <FolderGit2 className="w-7 h-7 stroke-[1.5]" />
@@ -282,7 +282,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           <button
             type="button"
             onClick={handleAddProject}
-            className="mt-1 text-[12px] font-medium text-[var(--link)] hover:underline flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] rounded"
+            className="mt-1 text-[12px] font-medium text-[var(--text)] liquid-glass rounded-full px-3.5 py-1.5 bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-colors flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)]"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             {t("projects.add_first_project")}
@@ -295,7 +295,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           {projects.map((proj) => (
             <div
               key={proj.id}
-              className="liquid-glass rounded-3xl border border-[var(--card-border)] bg-[var(--card-surface)] transition-[border-color] duration-[var(--dur-ui)] hover:border-[var(--card-border-strong)] overflow-hidden"
+              className="liquid-glass rounded-card border border-[var(--card-border)] bg-[var(--card-surface)] transition-[border-color] duration-[var(--dur-ui)] hover:border-[var(--card-border-strong)] overflow-hidden"
                 >
               {/* Upper info zone */}
               <div className="p-4 flex items-start justify-between gap-4">
@@ -330,7 +330,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteProject(proj.id)}
-                    className="liquid-glass p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger)]/10 transition-[color,background-color] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] opacity-60 hover:opacity-100"
+                    className="liquid-glass p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--tint-danger)] transition-[color,background-color] duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] opacity-60 hover:opacity-100"
                     title={t("projects.delete_tooltip")}
                     aria-label={t("common.delete")}
                   >
@@ -339,14 +339,14 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 </div>
               </div>
 
-              {/* Lower actions zone: inset rounded sub-panel */}
-              <div className="px-3 pb-3 sm:px-4 sm:pb-4">
-                <div className="liquid-glass rounded-full bg-[var(--subpanel-surface)] border border-[var(--subpanel-border)] px-3 py-2.5 flex items-center gap-2.5">
+              {/* Actions, aligned with the project name */}
+              <div className="pl-[54px] pr-4 pb-4">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleRescanProject(proj)}
                     disabled={scanning}
-                    className="liquid-glass rounded-full px-3.5 py-1.5 text-[12px] font-medium text-[var(--text)] bg-[var(--card-surface)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-50 flex items-center gap-1.5"
+                    className="liquid-glass rounded-full px-3.5 py-1.5 text-[12px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] disabled:opacity-50 flex items-center gap-1.5"
                     title={t("projects.rescan_tooltip")}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -356,7 +356,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingProject(proj)}
-                    className="liquid-glass rounded-full px-3.5 py-1.5 text-[12px] font-medium text-[var(--text)] bg-[var(--card-surface)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)]"
+                    className="liquid-glass rounded-full px-3.5 py-1.5 text-[12px] font-medium text-[var(--text)] bg-[var(--card-surface-recess)] border border-[var(--card-border)] hover:bg-[var(--card-surface-hover)] hover:border-[var(--card-border-strong)] transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)]"
                     title={t("projects.edit_prompt_tooltip")}
                   >
                     {t("projects.edit_prompt")}

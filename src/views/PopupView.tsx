@@ -1,15 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Copy,
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowLeft,
   Check,
   CheckCircle2,
+  ClipboardPaste,
+  Copy,
+  Eye,
   RotateCw,
   ShieldCheck,
-  AlertTriangle,
   SlidersHorizontal,
+  Undo2,
+  X,
 } from "lucide-react";
 import { Mascot } from "../components/common/Mascot";
+import { PopupIconButton } from "../components/popup/PopupIconButton";
 import { PopupRail, RailPopover } from "../components/popup/PopupRail";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -21,6 +28,7 @@ import {
 import { AppSettings } from "../types/settings";
 import { PopupContextInfo, RegisteredProject, SendPreview } from "../types/project";
 import { needsManualPaste, useCapabilities } from "../utils/capabilities";
+import { useLiquidGlass } from "../utils/liquidGlass";
 import {
   syncDocumentTheme,
   THEME_STORAGE_KEY,
@@ -161,6 +169,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const [riskFlags, setRiskFlags] = useState<string[]>([]);
   const [hideMascot, setHideMascot] = useState<boolean>(false);
   const [glassSurfaces, setGlassSurfaces] = useState<boolean>(false);
+  useLiquidGlass(glassSurfaces);
 
   useEffect(() => {
     document.body.classList.add("popup-window");
@@ -263,9 +272,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const hasHeaderBadges =
     showAutoChip ||
     Boolean(redactionSummary && redactionSummary.total_masked > 0) ||
-    riskFlags.length > 0 ||
-    state === "thinking" ||
-    (state === "error" && !isMissingModelConfigError(errorDetails));
+    riskFlags.length > 0;
   const showHeader = hasHeaderBadges || cornerMascotVisible;
   const errorDescKey = errorDetails
     ? ERROR_DESC_KEYS[classifyProviderError(errorDetails.raw)]
@@ -626,36 +633,37 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setPreviewStatus("idle");
   };
 
-  const renderPromptKeptRow = () => (
-    <>
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] min-w-0">
-          <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
-          <span>{t("popup.prompt_kept")}</span>
-        </div>
-        {promptText.trim().length > 0 && (
-          <button
-            type="button"
-            onClick={() => void handlePasteOriginal()}
-            disabled={pasteOriginalState === "pasting"}
-            title={`${t("popup.paste_original_tooltip")} (${PASTE_ORIGINAL_SHORTCUT})`}
-            className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium shrink-0 font-sans pr-1 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
-          >
-            {manualPaste ? t("popup.copy_original") : t("popup.paste_original")}
-          </button>
+  const renderPasteOriginalButton = (shortcut?: string) =>
+    promptText.trim().length > 0 ? (
+      <PopupIconButton
+        label={`${t("popup.prompt_kept")} ${
+          manualPaste ? t("popup.copy_original") : t("popup.paste_original")
+        }`}
+        shortcut={shortcut}
+        motion={manualPaste ? "copy" : "paste"}
+        onClick={() => void handlePasteOriginal()}
+        disabled={pasteOriginalState === "pasting"}
+      >
+        {manualPaste ? (
+          <Copy className="motion-icon w-4 h-4" />
+        ) : (
+          <ClipboardPaste className="motion-icon w-4 h-4" />
         )}
+      </PopupIconButton>
+    ) : (
+      <span />
+    );
+
+  const renderOriginalCopiedNotice = () =>
+    pasteOriginalState === "copied" && (
+      <div
+        role="status"
+        className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-2xl border border-[var(--card-border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium"
+      >
+        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
+        <span>{copiedNotice}</span>
       </div>
-      {pasteOriginalState === "copied" && (
-        <div
-          role="status"
-          className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
-          <span>{copiedNotice}</span>
-        </div>
-      )}
-    </>
-  );
+    );
 
   const handleOpenSettings = async (targetTab?: string) => {
     try {
@@ -786,70 +794,10 @@ export const PopupView: React.FC<PopupViewProps> = ({
       data-glass={glassSurfaces ? "on" : "off"}
       className="w-full h-full min-h-screen flex items-center justify-center p-4 bg-transparent select-none overflow-hidden"
     >
-      {/* Liquid Glass refraction filter for popup buttons (Settings-controlled).
-          The popup shell itself stays solid; only buttons use the lens. */}
-      <svg
-        aria-hidden="true"
-        focusable="false"
-        className="absolute w-0 h-0 overflow-hidden"
-      >
-        <defs>
-          <filter
-            id="liquid-glass-refraction"
-            x="-20%"
-            y="-20%"
-            width="140%"
-            height="140%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.008 0.012"
-              numOctaves="2"
-              seed="7"
-              result="lensMap"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="lensMap"
-              scale="18"
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="displaced"
-            />
-            <feGaussianBlur in="displaced" stdDeviation="0.35" result="softened" />
-            <feSpecularLighting
-              in="lensMap"
-              surfaceScale="1.6"
-              specularConstant="0.55"
-              specularExponent="18"
-              lightingColor="#ffffff"
-              result="specular"
-            >
-              <feDistantLight azimuth="235" elevation="55" />
-            </feSpecularLighting>
-            <feComposite
-              in="specular"
-              in2="softened"
-              operator="in"
-              result="specularMasked"
-            />
-            <feComposite
-              in="softened"
-              in2="specularMasked"
-              operator="arithmetic"
-              k1="0"
-              k2="1"
-              k3="0.35"
-              k4="0"
-            />
-          </filter>
-        </defs>
-      </svg>
       <div
         role="dialog"
         aria-label={t("popup.title")}
-        className="relative w-[426px] rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popup)] flex text-xs font-sans overflow-visible select-none animate-in fade-in duration-[var(--dur-ui)]"
+        className="glass-backdrop relative w-[426px] rounded-popup bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popup)] flex text-xs font-sans overflow-visible select-none animate-in fade-in duration-[var(--dur-ui)]"
       >
         <PopupRail
           openPopover={openPopover}
@@ -886,7 +834,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               <div className="flex items-center justify-end flex-wrap gap-1.5 min-w-0">
                 {showAutoChip && (
                   <div
-                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/60 text-[var(--text-muted)] text-[11px] font-medium select-none shrink-0 max-w-[160px]"
+                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--subpanel-surface)] text-[var(--text-muted)] text-[11px] font-medium select-none shrink-0 max-w-[160px]"
                     title={
                       autoSelected === "path"
                         ? t("popup.auto_chip_tooltip_path")
@@ -903,12 +851,12 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 )}
                 {redactionSummary && redactionSummary.total_masked > 0 && (
                   <div
-                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-press)]/40 bg-[var(--butter)]/15 text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
+                    className="liquid-glass glass-tinted flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-border-subtle)] bg-[var(--tint-gold)] text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
                     title={t("popup.privacy_shield_tooltip", {
                       categories: redactionSummary.categories.join(", "),
                     })}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--butter-press)] shrink-0" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" />
                     <span>
                       {t("popup.privacy_shield", {
                         count: redactionSummary.total_masked,
@@ -919,7 +867,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
               {riskFlags.length > 0 && (
                 <div
-                  className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
+                  className="liquid-glass glass-tinted flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
                   title={t("popup.risk_flags_tooltip", {
                     flags: riskFlags.join(", "),
                   })}
@@ -928,44 +876,32 @@ export const PopupView: React.FC<PopupViewProps> = ({
                   <span>{t("popup.risk_flags_warning")}</span>
                 </div>
               )}
-
-              {state === "thinking" && (
-                <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
-                  <span className="flex items-center gap-0.5">
-                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse" />
-                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:150ms]" />
-                    <span className="w-1 h-1 rounded-full bg-[var(--text-muted)] animate-pulse [animation-delay:300ms]" />
-                  </span>
-                  <span className="text-[11px] text-[var(--text-muted)] font-medium">
-                    {t("popup.state_thinking")}
-                  </span>
-                </div>
-              )}
-
-              {state === "error" && !isMissingModelConfigError(errorDetails) && (
-                <div className="liquid-glass flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--surface-2)]/60 border border-[var(--border)] shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--danger)] shrink-0" />
-                  <span className="text-[11px] text-[var(--text-muted)] font-medium">
-                    {t("popup.state_error")}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         )}
 
         {state === "ready" && previewOpen && (
           <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
-            <div className="flex flex-col gap-0.5">
-              <h3 className="font-bold text-sm text-[var(--text)] tracking-tight">
-                {t("popup.preview_title")}
-              </h3>
-              <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                {t("popup.preview_note")}
-              </p>
+            <div className="flex items-center gap-3">
+              <PopupIconButton
+                label={t("popup.preview_back")}
+                shortcut="Esc"
+                motion="back"
+                onClick={closePreview}
+              >
+                <ArrowLeft className="motion-icon w-4 h-4" />
+              </PopupIconButton>
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h3 className="font-bold text-sm text-[var(--text)] tracking-tight">
+                  {t("popup.preview_title")}
+                </h3>
+                <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                  {t("popup.preview_note")}
+                </p>
+              </div>
             </div>
 
-            <div className="liquid-glass rounded-xl bg-[var(--surface-2)]/40 border border-[var(--border)] p-3 max-h-[270px] overflow-auto">
+            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-3 max-h-[270px] overflow-auto">
               {previewStatus === "loading" && (
                 <span className="text-xs text-[var(--text-muted)]">
                   {t("popup.preview_loading")}
@@ -1001,19 +937,6 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 )}
               </div>
             )}
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Esc
-              </span>
-              <button
-                type="button"
-                onClick={closePreview}
-                className="liquid-glass border border-[var(--border-strong)] rounded-xl px-4 py-1.5 bg-[var(--surface-2)]/40 text-xs text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
-              >
-                {t("popup.preview_back")}
-              </button>
-            </div>
           </div>
         )}
 
@@ -1024,19 +947,13 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 data-tauri-drag-region
                 className="flex flex-col items-center justify-center my-2 relative"
               >
-                <div className="pointer-events-none flex flex-col items-center">
-                  <Mascot state="idle" size={96} />
-                  <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1" />
+                <div className="pointer-events-none">
+                  <Mascot state="idle" size={76} />
                 </div>
               </div>
             )}
 
-            <div className="liquid-glass rounded-2xl bg-[var(--surface-2)]/40 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.04)] p-3.5 flex flex-col gap-1.5 max-h-[160px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[9px] font-mono font-bold tracking-widest text-[var(--text-muted)] uppercase">
-                  PROMPT
-                </span>
-              </div>
+            <div className="liquid-glass rounded-2xl relative bg-[var(--card-surface-recess)] border border-[var(--card-border)] p-4 flex flex-col max-h-[160px]">
               <textarea
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
@@ -1051,20 +968,21 @@ export const PopupView: React.FC<PopupViewProps> = ({
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
+              <PopupIconButton
+                label={t("popup.preview_masked")}
+                motion="eye"
                 onClick={() => void handleShowPreview()}
                 disabled={!promptText.trim()}
-                className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium font-sans disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] rounded"
               >
-                {t("popup.preview_masked")}
-              </button>
+                <Eye className="motion-icon w-4 h-4" />
+              </PopupIconButton>
               <button
                 type="button"
+                data-motion="spark"
                 onClick={handleStartSharpening}
-                className="liquid-glass-primary bg-[var(--butter)] text-[var(--on-butter)] font-bold text-xs px-4 py-2 rounded-xl hover:bg-[var(--butter-press)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
+                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
               >
-                <span className="text-[13px] leading-none">✦</span>
+                <span className="motion-icon inline-block text-[13px] leading-none">✦</span>
                 <span>{t("popup.sharpen")}</span>
               </button>
             </div>
@@ -1073,38 +991,36 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
         {state === "thinking" && (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col items-center justify-center my-6 py-2">
-              <div className="w-6 h-6 border-2 border-[var(--surface-3)] border-t-[var(--butter)] rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center my-5 py-2">
+              <div className="w-6 h-6 border-2 border-[var(--surface-3)] border-t-[var(--mark)] rounded-full animate-spin" />
               <span className="font-bold text-sm text-[var(--text)] mt-3">
                 {t("popup.sharpening")}
               </span>
             </div>
 
-            <div className="liquid-glass rounded-xl bg-[var(--surface-2)]/20 border border-[var(--border)]/30 p-3.5 opacity-40 select-none max-h-[120px] overflow-hidden">
+            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-3.5 opacity-40 select-none max-h-[120px] overflow-hidden">
               <p className="text-xs text-[var(--text-muted)] leading-relaxed font-sans line-clamp-3">
                 {effectivePrompt}
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Esc
-              </span>
-
-              <button
-                type="button"
+            <div className="flex items-center justify-end pt-1">
+              <PopupIconButton
+                label={t("settings.provider.cancel")}
+                shortcut="Esc"
+                motion="turn"
+                align="right"
                 onClick={handleCancelSharpening}
-                className="liquid-glass border border-[var(--border-strong)] rounded-xl px-4 py-1.5 bg-[var(--surface-2)]/40 text-xs text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
               >
-                {t("settings.provider.cancel")}
-              </button>
+                <X className="motion-icon w-4 h-4" />
+              </PopupIconButton>
             </div>
           </div>
         )}
 
         {state === "changes" && (
           <div className="flex flex-col gap-4">
-            <div className="liquid-glass rounded-xl border border-[var(--border)] overflow-hidden divide-y divide-[var(--border)] font-mono text-xs shadow-sm max-h-[220px] overflow-y-auto">
+            <div className="liquid-glass rounded-2xl border border-[var(--border)] overflow-hidden divide-y divide-[var(--border)] font-mono text-xs shadow-sm max-h-[220px] overflow-y-auto">
               <div className="bg-[var(--diff-del-bg)] text-[var(--diff-del-fg)] border-l-2 border-l-[var(--diff-del-fg)] p-3 flex items-start gap-2.5">
                 <span className="font-bold select-none text-[13px] leading-none shrink-0 mt-0.5">
                   -
@@ -1135,68 +1051,72 @@ export const PopupView: React.FC<PopupViewProps> = ({
                   type="checkbox"
                   checked={keepPlaceholders}
                   onChange={(e) => setKeepPlaceholders(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-[var(--butter)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
+                  className="w-3.5 h-3.5 rounded accent-[var(--mark)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
                 />
                 <span>{t("popup.keep_placeholders")}</span>
               </label>
             )}
 
             {copiedFallback && (
-              <div className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium">
+              <div className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-2xl border border-[var(--card-border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
                 <span>{copiedNotice}</span>
               </div>
             )}
 
             <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center gap-2">
+                <PopupIconButton
+                  label={t("popup.restore")}
+                  shortcut="Esc"
+                  motion="back"
+                  onClick={handleRevert}
+                >
+                  <Undo2 className="motion-icon w-4 h-4" />
+                </PopupIconButton>
+                {!manualPaste && (
+                  <PopupIconButton
+                    label={copied ? t("popup.copied") : t("popup.copy")}
+                    motion="copy"
+                    onClick={handleCopy}
+                  >
+                    {copied ? (
+                      <Check className="w-4 h-4 text-[var(--success)]" />
+                    ) : (
+                      <Copy className="motion-icon w-4 h-4" />
+                    )}
+                  </PopupIconButton>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={handleRevert}
-                className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 rounded"
+                data-motion={manualPaste ? "copy" : "insert"}
+                onClick={handleApply}
+                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] flex items-center gap-1.5"
               >
-                {t("popup.restore")}
-              </button>
-
-              <div className="flex items-center gap-2">
-                {!manualPaste && (
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="liquid-glass border border-[var(--border-strong)] rounded-xl px-3.5 py-1.5 bg-[var(--surface-2)]/40 text-xs text-[var(--text)] flex items-center gap-1.5 hover:bg-[var(--surface-2)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
-                >
-                  {copied ? (
-                    <Check className="w-3.5 h-3.5 text-[var(--success)]" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copied ? t("popup.copied") : t("popup.copy")}</span>
-                </button>
+                {applied ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : manualPaste ? (
+                  <Copy className="motion-icon w-3.5 h-3.5" />
+                ) : (
+                  <ArrowDownToLine className="motion-icon w-3.5 h-3.5" />
                 )}
-
-                <button
-                  type="button"
-                  onClick={handleApply}
-                  className="liquid-glass-primary bg-[var(--butter)] text-[var(--on-butter)] font-bold text-xs px-4 py-2 rounded-xl hover:bg-[var(--butter-press)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
-                >
-                  {applied ? (
-                    <span className="flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" />
-                      <span>{t("settings.saved")}</span>
-                    </span>
-                  ) : manualPaste ? (
-                    t("popup.copy")
-                  ) : (
-                    t("popup.replace")
-                  )}
-                </button>
-              </div>
+                <span>
+                  {applied
+                    ? t("settings.saved")
+                    : manualPaste
+                      ? t("popup.copy")
+                      : t("popup.replace")}
+                </span>
+              </button>
             </div>
           </div>
         )}
 
         {state === "error" && isMissingModelConfigError(errorDetails) && (
           <div className="flex flex-col gap-4 animate-in fade-in duration-[var(--dur-ui)]">
-            <div className="liquid-glass rounded-2xl bg-[var(--surface-2)]/60 border border-[var(--border)] p-4 flex flex-col items-center text-center gap-2.5">
+            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-4 flex flex-col items-center text-center gap-2.5">
               <div className="w-10 h-10 rounded-2xl bg-[var(--card-surface-recess)] border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] flex items-center justify-center shrink-0">
                 <SlidersHorizontal className="w-5 h-5" />
               </div>
@@ -1210,19 +1130,19 @@ export const PopupView: React.FC<PopupViewProps> = ({
               </div>
             </div>
 
-            {renderPromptKeptRow()}
+            {renderOriginalCopiedNotice()}
 
             <div className="flex items-center justify-between pt-1">
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Esc
-              </span>
+              {renderPasteOriginalButton()}
 
               <button
                 type="button"
+                data-motion="sliders"
                 onClick={() => void handleOpenSettings("provider")}
-                className="liquid-glass-primary bg-[var(--butter)] text-[var(--on-butter)] font-bold text-xs px-4 py-2 rounded-xl hover:bg-[var(--butter-press)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] flex items-center gap-1.5"
               >
-                {t("popup.complete_setup_cta")}
+                <SlidersHorizontal className="motion-icon w-3.5 h-3.5" />
+                <span>{t("popup.complete_setup_cta")}</span>
               </button>
             </div>
           </div>
@@ -1253,7 +1173,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
               </p>
             </div>
 
-            <div className="liquid-glass rounded-xl bg-[var(--surface-2)]/70 border border-[var(--border)] p-3 flex items-center justify-between gap-2.5 text-xs shadow-xs">
+            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-3 flex items-center justify-between gap-2.5 text-xs shadow-xs">
               <span className="w-1 h-9 rounded-full bg-[var(--danger)] shrink-0" />
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <span className="font-mono text-xs text-[var(--danger)] font-medium truncate">
@@ -1263,43 +1183,35 @@ export const PopupView: React.FC<PopupViewProps> = ({
                   {activeProvider} · {errorDetails?.elapsed || "2.1"}s
                 </span>
               </div>
-              <button
-                type="button"
+              <PopupIconButton
+                label={errorCopied ? t("popup.copied") : t("popup.copy")}
+                motion="copy"
+                align="right"
                 onClick={handleCopyError}
-                className="text-xs text-[var(--link)] hover:underline cursor-pointer font-medium shrink-0 font-sans pr-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40 rounded"
               >
-                {errorCopied ? t("popup.copied") : t("popup.copy")}
-              </button>
+                {errorCopied ? (
+                  <Check className="w-4 h-4 text-[var(--success)]" />
+                ) : (
+                  <Copy className="motion-icon w-4 h-4" />
+                )}
+              </PopupIconButton>
             </div>
 
-            {renderPromptKeptRow()}
+            {renderOriginalCopiedNotice()}
 
             <div className="flex items-center justify-between pt-1">
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Esc
-              </span>
+              {renderPasteOriginalButton(PASTE_ORIGINAL_SHORTCUT)}
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleOpenSettings()}
-                  className="liquid-glass border border-[var(--border-strong)] rounded-xl px-4 py-2 bg-[var(--surface-2)]/40 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
-                >
-                  {t("settings.title")}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleStartSharpening}
-                  className="liquid-glass-primary bg-[var(--butter)] text-[var(--on-butter)] font-bold text-xs px-4 py-2 rounded-xl hover:bg-[var(--butter-press)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F5D076]/40"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                  <span>{t("popup.try_again")}</span>
-                  <span className="font-mono text-[10px] font-normal opacity-70">
-                    {RETRY_SHORTCUT}
-                  </span>
-                </button>
-              </div>
+              <button
+                type="button"
+                data-motion="turn"
+                onClick={handleStartSharpening}
+                title={RETRY_SHORTCUT}
+                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
+              >
+                <RotateCw className="motion-icon w-3.5 h-3.5" />
+                <span>{t("popup.try_again")}</span>
+              </button>
             </div>
           </div>
         )}

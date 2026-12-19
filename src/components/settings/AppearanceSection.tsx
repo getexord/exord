@@ -59,7 +59,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => handleThemeChange(theme.id)}
-                className={`liquid-glass p-3 rounded-3xl border transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer flex flex-col gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.99] select-none bg-[var(--card-surface)] ${
+                className={`liquid-glass p-3 rounded-card border transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer flex flex-col gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.99] select-none bg-[var(--card-surface)] ${
                   isActive
                     ? "border-[var(--butter-border-subtle)]"
                     : "border-[var(--card-border)] hover:border-[var(--card-border-strong)] hover:bg-[var(--card-surface-hover)]"
@@ -68,16 +68,16 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                 <div className="w-full h-20 rounded-2xl border border-[var(--card-border)] overflow-hidden relative">
                   {theme.id === "system" && (
                     <div className="w-full h-full grid grid-cols-2">
-                      <div className="bg-[var(--preview-cream-surface)] p-2 flex flex-col justify-between border-r border-[var(--border)]">
+                      <div className="bg-[var(--preview-light-surface)] p-2 flex flex-col justify-between border-r border-[var(--border)]">
                         <div className="flex flex-col gap-1.5">
-                          <div className="w-10 h-1.5 rounded-full bg-[var(--preview-cream-line)]/40" />
-                          <div className="w-6 h-1 rounded-full bg-[var(--preview-cream-line)]/25" />
+                          <div className="w-10 h-1.5 rounded-full bg-[var(--preview-light-line)]" />
+                          <div className="w-6 h-1 rounded-full bg-[var(--preview-light-line-soft)]" />
                         </div>
                       </div>
                       <div className="bg-[var(--preview-dark-surface)] p-2 flex flex-col justify-between items-end">
                         <div className="flex flex-col items-end gap-1.5 w-full">
-                          <div className="w-10 h-1.5 rounded-full bg-[var(--preview-dark-line)]/40" />
-                          <div className="w-6 h-1 rounded-full bg-[var(--preview-dark-line)]/25" />
+                          <div className="w-10 h-1.5 rounded-full bg-[var(--preview-dark-line)]" />
+                          <div className="w-6 h-1 rounded-full bg-[var(--preview-dark-line-soft)]" />
                         </div>
                         <div className="w-5 h-2 rounded-sm bg-[var(--butter)]" />
                       </div>
@@ -85,20 +85,20 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                   )}
 
                   {theme.id === "light" && (
-                    <div className="w-full h-full bg-[var(--preview-cream-surface)] p-2.5 flex flex-col justify-between">
+                    <div className="w-full h-full bg-[var(--preview-light-surface)] p-2.5 flex flex-col justify-between">
                       <div className="flex flex-col gap-1.5">
-                        <div className="w-12 h-1.5 rounded-full bg-[var(--preview-cream-line)]/40" />
-                        <div className="w-8 h-1 rounded-full bg-[var(--preview-cream-line)]/25" />
+                        <div className="w-12 h-1.5 rounded-full bg-[var(--preview-light-line)]" />
+                        <div className="w-8 h-1 rounded-full bg-[var(--preview-light-line-soft)]" />
                       </div>
-                      <div className="w-6 h-2.5 rounded-sm bg-[var(--butter)] self-end" />
+                      <div className="w-6 h-2.5 rounded-sm bg-[var(--preview-light-accent)] self-end" />
                     </div>
                   )}
 
                   {theme.id === "dark" && (
                     <div className="w-full h-full bg-[var(--preview-dark-surface)] p-2.5 flex flex-col justify-between">
                       <div className="flex flex-col gap-1.5">
-                        <div className="w-12 h-1.5 rounded-full bg-[var(--preview-dark-line)]/40" />
-                        <div className="w-8 h-1 rounded-full bg-[var(--preview-dark-line)]/25" />
+                        <div className="w-12 h-1.5 rounded-full bg-[var(--preview-dark-line)]" />
+                        <div className="w-8 h-1 rounded-full bg-[var(--preview-dark-line-soft)]" />
                       </div>
                       <div className="w-6 h-2.5 rounded-sm bg-[var(--butter)] self-end" />
                     </div>
@@ -117,7 +117,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </p>
       </div>
 
-      <SettingsGroup pill eyebrow={t("settings.appearance.character_eyebrow")}>
+      <SettingsGroup eyebrow={t("settings.appearance.character_eyebrow")}>
         <div className="flex items-center justify-between gap-4 px-4 py-3.5">
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="text-[13.5px] font-medium text-[var(--text)] leading-tight">
@@ -133,9 +133,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
             aria-label={t("settings.appearance.hide_mascot_title")}
           />
         </div>
-      </SettingsGroup>
 
-      <SettingsGroup pill>
         <div className="flex items-center justify-between gap-4 px-4 py-3.5">
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="text-[13.5px] font-medium text-[var(--text)] leading-tight">

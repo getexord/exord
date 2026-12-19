@@ -1,5 +1,8 @@
 @import "./tokens.css";
 @import "./shadcn-map.css";
+@import "./glass.css";
+@import "./sidebar.css";
+@import "./icon-motion.css";
 
 @font-face {
   font-family: "Merriweather Sans";
@@ -72,10 +75,14 @@
     overflow: hidden;
   }
 
-  /* Custom subtle scrollbars across the application */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+  /* Custom subtle scrollbars across the application. Chromium ignores the
+     ::-webkit-scrollbar styles once scrollbar-width is set and draws arrows
+     that stick out of rounded corners. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
   }
 
   ::-webkit-scrollbar {
@@ -104,77 +111,6 @@
 }
 
 @layer utilities {
-  /* Liquid Glass lens (Settings only, explicit override).
-     Fallback blur/saturate is declared first; engines that support SVG
-     backdrop filters use the refraction filter for optical edge bending. */
-  [data-glass="on"] .liquid-glass {
-    background: var(--glass-fill);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    backdrop-filter: blur(16px) saturate(160%);
-    -webkit-backdrop-filter: url("#liquid-glass-refraction") blur(10px) saturate(160%);
-    backdrop-filter: url("#liquid-glass-refraction") blur(10px) saturate(160%);
-  }
-
-  /* Primary action variant: keeps the solid butter fill (readable text) and
-     adds only the specular rim, convex bevel, and backdrop refraction. */
-  [data-glass="on"] .liquid-glass-primary {
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    backdrop-filter: blur(16px) saturate(160%);
-    -webkit-backdrop-filter: url("#liquid-glass-refraction") blur(10px) saturate(160%);
-    backdrop-filter: url("#liquid-glass-refraction") blur(10px) saturate(160%);
-  }
-
-  /* Dense popover variant for dropdown menus: high-opacity smoked glass with
-     blur only (no SVG refraction on the menu list) so items stay crisp. */
-  [data-glass="on"] .glass-popover {
-    background: var(--popover-glass-bg);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    backdrop-filter: blur(24px) saturate(150%);
-  }
-
-  /* Popup icon rail buttons: small glass chip (blur, 1px top highlight, soft
-     rim) for hover and active states. Glass off keeps the solid classes. */
-  [data-glass="on"] .glass-rail-btn:hover {
-    background: var(--glass-rail-fill-hover);
-    border-color: var(--glass-border);
-    -webkit-backdrop-filter: blur(12px) saturate(160%);
-    backdrop-filter: blur(12px) saturate(160%);
-  }
-  [data-glass="on"] .glass-rail-btn[aria-pressed="true"] {
-    background: var(--glass-rail-fill);
-    border-color: var(--glass-border);
-    box-shadow: var(--glass-rail-shadow);
-    -webkit-backdrop-filter: blur(12px) saturate(160%);
-    backdrop-filter: blur(12px) saturate(160%);
-  }
-
-  /* Preserve warm gold active-state borders underneath the glass rim. */
-  [data-glass="on"] .liquid-glass[class*="provider-active-border"] {
-    border-color: var(--provider-active-border);
-  }
-  [data-glass="on"] .liquid-glass[class*="butter-border-subtle"] {
-    border-color: var(--butter-border-subtle);
-  }
-
-  /* Glass off: no overrides at all — every element falls back to its own
-     original warm theme classes (surfaces, hairlines, gold active borders). */
-  [data-glass="off"] .liquid-glass,
-  [data-glass="off"] .liquid-glass-primary {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .custom-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
-  }
-
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -182,6 +118,7 @@
 
   .custom-scrollbar::-webkit-scrollbar-track {
     background: transparent;
+    margin-block: 16px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {

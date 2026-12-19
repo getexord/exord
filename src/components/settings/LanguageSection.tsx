@@ -28,17 +28,17 @@ const UsFlagCircle: React.FC<{ className?: string }> = ({ className = "w-9 h-9" 
         <circle cx="16" cy="16" r="16" />
       </clipPath>
       <g clipPath={`url(#${clipId})`}>
-        <rect width="32" height="32" fill="var(--flag-light, #F4EDE3)" />
-        <rect y="0" width="32" height="4" fill="var(--flag-dark, #594736)" />
-        <rect y="8" width="32" height="4" fill="var(--flag-dark, #594736)" />
-        <rect y="16" width="32" height="4" fill="var(--flag-dark, #594736)" />
-        <rect y="24" width="32" height="4" fill="var(--flag-dark, #594736)" />
-        <rect x="0" y="0" width="16" height="16" fill="var(--flag-dark, #594736)" />
-        <circle cx="6.5" cy="6" r="1.1" fill="var(--flag-light, #F4EDE3)" />
-        <circle cx="12" cy="6" r="1.1" fill="var(--flag-light, #F4EDE3)" />
-        <circle cx="9" cy="9" r="1.1" fill="var(--flag-light, #F4EDE3)" />
-        <circle cx="6.5" cy="12" r="1.1" fill="var(--flag-light, #F4EDE3)" />
-        <circle cx="12" cy="12" r="1.1" fill="var(--flag-light, #F4EDE3)" />
+        <rect width="32" height="32" fill="var(--flag-light)" />
+        <rect y="0" width="32" height="4" fill="var(--flag-dark)" />
+        <rect y="8" width="32" height="4" fill="var(--flag-dark)" />
+        <rect y="16" width="32" height="4" fill="var(--flag-dark)" />
+        <rect y="24" width="32" height="4" fill="var(--flag-dark)" />
+        <rect x="0" y="0" width="16" height="16" fill="var(--flag-dark)" />
+        <circle cx="6.5" cy="6" r="1.1" fill="var(--flag-light)" />
+        <circle cx="12" cy="6" r="1.1" fill="var(--flag-light)" />
+        <circle cx="9" cy="9" r="1.1" fill="var(--flag-light)" />
+        <circle cx="6.5" cy="12" r="1.1" fill="var(--flag-light)" />
+        <circle cx="12" cy="12" r="1.1" fill="var(--flag-light)" />
       </g>
     </svg>
   );
@@ -58,8 +58,8 @@ const PlFlagCircle: React.FC<{ className?: string }> = ({ className = "w-9 h-9" 
         <circle cx="16" cy="16" r="16" />
       </clipPath>
       <g clipPath={`url(#${clipId})`}>
-        <rect x="0" y="0" width="32" height="16" fill="var(--flag-light, #F4EDE3)" />
-        <rect x="0" y="16" width="32" height="16" fill="var(--flag-dark, #594736)" />
+        <rect x="0" y="0" width="32" height="16" fill="var(--flag-light)" />
+        <rect x="0" y="16" width="32" height="16" fill="var(--flag-dark)" />
       </g>
     </svg>
   );
@@ -120,7 +120,7 @@ export const LanguageSection: React.FC<LanguageSectionProps> = ({
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => handleLanguageChange(lang.id)}
-                className={`liquid-glass p-3.5 rounded-3xl border transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer flex items-center justify-between text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.99] select-none bg-[var(--card-surface)] ${
+                className={`liquid-glass p-3.5 rounded-card border transition-[background-color,border-color,transform] duration-[var(--dur-ui)] cursor-pointer flex items-center justify-between text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] active:scale-[0.99] select-none bg-[var(--card-surface)] ${
                   isActive
                     ? "border-[var(--butter-border-subtle)]"
                     : "border-[var(--card-border)] hover:border-[var(--card-border-strong)] hover:bg-[var(--card-surface-hover)]"

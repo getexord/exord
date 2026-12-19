@@ -210,7 +210,7 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
           title={t("settings.shortcut.title")}
           description={t("settings.shortcut.description")}
         />
-        <div className="liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] px-6 py-6 flex flex-col gap-4">
+        <div className="liquid-glass rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] px-6 py-6 flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <span className="text-[14px] font-semibold text-[var(--text)]">
               {isPortal
@@ -272,7 +272,7 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
         description={t("settings.shortcut.description")}
       />
 
-      <div className="liquid-glass rounded-3xl bg-[var(--card-surface)] border border-[var(--card-border)] px-6 py-5 flex flex-col">
+      <div className="liquid-glass rounded-card bg-[var(--card-surface)] border border-[var(--card-border)] px-6 py-5 flex flex-col">
         <span className="text-[13px] text-[var(--eyebrow)] select-none">
           {t("settings.shortcut.label")}
         </span>
@@ -289,8 +289,8 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
               startRecording();
             }
           }}
-          className={`w-full py-8 px-4 rounded-3xl flex flex-col items-center justify-center gap-5 select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] transition-[background-color] duration-[var(--dur-ui)] ${
-            isRecording ? "bg-[var(--butter)]/5" : ""
+          className={`w-full py-8 px-4 rounded-card flex flex-col items-center justify-center gap-5 select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--input-focus-ring)] transition-[background-color] duration-[var(--dur-ui)] ${
+            isRecording ? "bg-[var(--tint-gold)]" : ""
           }`}
         >
           <div className="flex items-center justify-center gap-2.5 flex-wrap">

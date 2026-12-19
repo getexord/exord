@@ -26,6 +26,8 @@ interface PopupRailProps {
 
 interface RailButtonProps {
   label: string;
+  /** Hover animation, see src/styles/icon-motion.css. */
+  motion: string;
   active?: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -35,6 +37,7 @@ interface RailButtonProps {
 
 const RailButton: React.FC<RailButtonProps> = ({
   label,
+  motion,
   active = false,
   onClick,
   children,
@@ -44,13 +47,14 @@ const RailButton: React.FC<RailButtonProps> = ({
   <div className="relative group">
     <button
       type="button"
+      data-motion={motion}
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
       className={`glass-rail-btn relative w-8 h-8 rounded-lg border border-transparent flex items-center justify-center transition-colors duration-[var(--dur-ui)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] ${
         active
           ? "bg-[var(--surface-2)] text-[var(--text)]"
-          : "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]/60"
+          : "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--nav-hover-bg)]"
       }`}
     >
       {children}
@@ -72,7 +76,7 @@ const RailButton: React.FC<RailButtonProps> = ({
 );
 
 const POPOVER_CLASS =
-  "liquid-glass absolute left-full top-0 ml-2 w-[264px] max-h-[250px] overflow-y-auto custom-scrollbar z-40 rounded-xl bg-[var(--surface)] border border-[var(--border-strong)] shadow-xl p-1.5 flex flex-col gap-0.5 text-xs select-none animate-in fade-in zoom-in-95 duration-100";
+  "liquid-glass glass-popover absolute left-full top-0 ml-2 w-[264px] max-h-[250px] overflow-y-auto custom-scrollbar z-40 rounded-2xl bg-[var(--surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] p-1.5 flex flex-col gap-0.5 text-xs select-none animate-in fade-in zoom-in-95 duration-100";
 
 /** Slim icon rail on the left side of the popup: prompt, profile/model, project context, settings. */
 export const PopupRail: React.FC<PopupRailProps> = ({
@@ -89,13 +93,13 @@ export const PopupRail: React.FC<PopupRailProps> = ({
   const { t } = useTranslation();
   const toggle = (popover: Exclude<RailPopover, null>) =>
     onOpenPopover(openPopover === popover ? null : popover);
-  const iconProps = { className: "w-[18px] h-[18px]", strokeWidth: 1.6 };
+  const iconProps = { className: "motion-icon w-[18px] h-[18px]", strokeWidth: 1.6 };
 
   return (
     <nav
       data-tauri-drag-region
       aria-label={t("popup.rail_label")}
-      className="relative z-40 w-[46px] shrink-0 rounded-l-2xl border-r border-[var(--border)] bg-[var(--rail-bg)] flex flex-col items-center py-3.5 gap-1.5"
+      className="relative z-40 w-[46px] shrink-0 rounded-l-popup border-r border-[var(--border)] bg-[var(--rail-bg)] flex flex-col items-center py-3.5 gap-1.5"
     >
       {openPopover && (
         <div
@@ -107,6 +111,7 @@ export const PopupRail: React.FC<PopupRailProps> = ({
 
       <RailButton
         label={t("popup.rail_prompt")}
+        motion="pen"
         active={openPopover === null}
         onClick={() => onOpenPopover(null)}
       >
@@ -116,6 +121,7 @@ export const PopupRail: React.FC<PopupRailProps> = ({
       <div className="relative">
         <RailButton
           label={t("popup.rail_profile")}
+          motion="chip"
           active={openPopover === "profile"}
           hideTooltip={openPopover === "profile"}
           onClick={() => toggle("profile")}
@@ -135,6 +141,7 @@ export const PopupRail: React.FC<PopupRailProps> = ({
       <div className="relative">
         <RailButton
           label={t("popup.rail_context")}
+          motion="branch"
           active={openPopover === "context"}
           hideTooltip={openPopover === "context"}
           badge={activeProject ? attachedFiles.length : 0}
@@ -154,12 +161,12 @@ export const PopupRail: React.FC<PopupRailProps> = ({
               className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer ${
                 !activeProject
                   ? "bg-[var(--surface-2)] text-[var(--text)] font-semibold"
-                  : "text-[var(--text-muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--text)]"
+                  : "text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]"
               }`}
             >
               <span className="text-xs">{t("popup.global_mode")}</span>
               {!activeProject && (
-                <Check className="w-3.5 h-3.5 text-[var(--butter)] shrink-0" />
+                <Check className="w-3.5 h-3.5 text-[var(--mark)] shrink-0" />
               )}
             </button>
 
@@ -173,7 +180,7 @@ export const PopupRail: React.FC<PopupRailProps> = ({
                   className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer ${
                     isSelected
                       ? "bg-[var(--surface-2)] text-[var(--text)] font-semibold"
-                      : "text-[var(--text-muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--text)]"
+                      : "text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]"
                   }`}
                 >
                   <div className="min-w-0 pr-2">
@@ -185,7 +192,7 @@ export const PopupRail: React.FC<PopupRailProps> = ({
                     </div>
                   </div>
                   {isSelected && (
-                    <Check className="w-3.5 h-3.5 text-[var(--butter)] shrink-0" />
+                    <Check className="w-3.5 h-3.5 text-[var(--mark)] shrink-0" />
                   )}
                 </button>
               );
@@ -218,7 +225,11 @@ export const PopupRail: React.FC<PopupRailProps> = ({
       </div>
 
       <div className="mt-auto">
-        <RailButton label={t("popup.rail_settings")} onClick={onOpenSettings}>
+        <RailButton
+          label={t("popup.rail_settings")}
+          motion="gear"
+          onClick={onOpenSettings}
+        >
           <SettingsIcon {...iconProps} />
         </RailButton>
       </div>

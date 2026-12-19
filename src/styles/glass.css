@@ -1,0 +1,138 @@
+/* Liquid Glass (Appearance > Glass surfaces). Off: nothing here applies.
+   The light on the edge (--rim) and the bent backdrop (--lens) come from
+   src/utils/liquidGlass.ts. Only layers that float over content blur and bend
+   what is behind them: under the other surfaces the page is plain, so a
+   backdrop filter would cost frames and change nothing. */
+
+/* They fit one element only, so children must not inherit them. */
+@property --lens {
+  syntax: "*";
+  inherits: false;
+}
+@property --rim {
+  syntax: "*";
+  inherits: false;
+}
+
+[data-glass="on"].glass-backdrop,
+[data-glass="on"] .glass-backdrop {
+  background: var(--glass-backdrop);
+}
+
+/* An element that animates opacity cuts its children off from the backdrop,
+   so in glass mode sections enter with movement only. */
+@keyframes settings-rise { from { transform: translateY(4px); } }
+[data-glass="on"] .settings-enter,
+[data-glass="on"] .settings-stagger > * {
+  animation-name: settings-rise;
+  animation-fill-mode: backwards;
+}
+
+[data-glass="on"] .liquid-glass {
+  border: 1px solid transparent;
+  border-image: var(--rim, none);
+  background-image: var(--glass-sheen);
+  background-origin: border-box;
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+/* Chips that carry meaning keep their own tint under the sheen. */
+[data-glass="on"] .liquid-glass:not(.glass-tinted) {
+  background-color: var(--glass-fill);
+}
+/* With --rim the painted edge is not needed. */
+[data-glass="on"] .liquid-glass[style*="--rim"] {
+  box-shadow: var(--glass-shadow);
+}
+
+/* Glass on glass: painted edges, short shadow. */
+[data-glass="on"] .liquid-glass .liquid-glass,
+[data-glass="on"] .glass-popover .liquid-glass,
+[data-glass="on"] .sidebar .liquid-glass {
+  box-shadow: var(--glass-rim), var(--glass-shadow-sm);
+}
+[data-glass="on"] button.liquid-glass:hover:enabled {
+  background-color: var(--glass-fill-hover);
+}
+
+/* Fields are pressed into the glass. */
+[data-glass="on"] input.liquid-glass.liquid-glass,
+[data-glass="on"] textarea.liquid-glass.liquid-glass {
+  border-image: none;
+  background-image: none;
+  background-color: var(--glass-field);
+  box-shadow: var(--glass-field-shadow);
+}
+
+/* Layers that float over text: the same glass, more frosted. */
+[data-glass="on"] .glass-popover.glass-popover.glass-popover,
+[data-glass="on"] .sidebar {
+  border-color: transparent;
+  background-color: var(--popover-glass-bg);
+  border-image: var(--rim, none);
+  background-image: var(--glass-sheen);
+  background-origin: border-box;
+  box-shadow: var(--glass-rim), var(--glass-shadow-float);
+  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(170%);
+  backdrop-filter: blur(var(--glass-blur-float)) var(--lens,) saturate(170%);
+}
+/* A list opened inside a dialog cannot blur the form below it: make it solid. */
+[data-glass="on"] .glass-popover .glass-popover.glass-popover.glass-popover {
+  background-color: var(--card-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-glass="on"] .sidebar[data-open="false"] {
+  background-color: var(--glass-fill);
+  box-shadow: var(--glass-shadow-sm);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-glass="on"] .glass-popover.glass-popover.glass-popover[style*="--rim"],
+[data-glass="on"] .sidebar[data-open="true"][style*="--rim"] {
+  box-shadow: var(--glass-shadow-float);
+}
+
+/* Primary action: keeps the solid fill, so the label stays readable. */
+[data-glass="on"] .liquid-glass-primary {
+  background-image: var(--glass-primary-sheen);
+  border-color: transparent;
+  box-shadow: var(--glass-primary-shadow);
+}
+
+/* Popup rail buttons */
+[data-glass="on"] .glass-rail-btn:hover {
+  background-color: var(--glass-fill);
+}
+[data-glass="on"] .glass-rail-btn[aria-pressed="true"] {
+  background-color: var(--glass-fill);
+  background-image: var(--glass-sheen);
+  border-color: transparent;
+  box-shadow: var(--glass-rim), var(--glass-shadow-sm);
+}
+
+/* The active item keeps its gold border, drawn over the rim. */
+[data-glass="on"] .liquid-glass[class*=" border-[var(--provider-active-border)"],
+[data-glass="on"] .liquid-glass[class*=" border-[var(--butter-border-subtle)"] {
+  outline: 1px solid var(--provider-active-border);
+  outline-offset: -1px;
+}
+
+/* Glass draws its edge with box-shadow: keep it after a mouse click, and
+   keep the focus ring for the keyboard. */
+[data-glass="on"] .liquid-glass:focus:not(:focus-visible) {
+  box-shadow: var(--glass-rim), var(--glass-shadow-sm) !important;
+}
+[data-glass="on"] .liquid-glass[style*="--rim"]:focus:not(:focus-visible) {
+  box-shadow: var(--glass-shadow) !important;
+}
+[data-glass="on"] .liquid-glass-primary:focus:not(:focus-visible) {
+  box-shadow: var(--glass-primary-shadow) !important;
+}
+[data-glass="on"] button.liquid-glass.liquid-glass:focus-visible,
+[data-glass="on"] input.liquid-glass.liquid-glass:focus-visible,
+[data-glass="on"] textarea.liquid-glass.liquid-glass:focus-visible,
+[data-glass="on"] .liquid-glass-primary:focus-visible,
+[data-glass="on"] .glass-rail-btn.glass-rail-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--input-focus-ring);
+}
