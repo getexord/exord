@@ -5,7 +5,7 @@ use crate::commands::settings::get_settings;
 use crate::project::prompt::{audit_or_refresh_start_prompt, START_PROMPT_SYSTEM_INSTRUCTION};
 use crate::project::scanner::{redact_secrets, scan_project_dir, ProjectScanPreview};
 use crate::project::store::{self, RegisteredProject};
-use crate::provider::client::{PoolKey, ProviderClient, ProviderConfig};
+use crate::provider::client::{shared_http_client, PoolKey, ProviderClient, ProviderConfig};
 use crate::provider::types::ChatMessage;
 use std::path::Path;
 use std::time::Duration;
@@ -91,7 +91,8 @@ pub async fn generate_start_prompt(
         timeout: Duration::from_secs(60),
     };
 
-    let client = ProviderClient::new(config).map_err(|e| e.to_string())?;
+    let http_client = shared_http_client().map_err(|e| e.to_string())?;
+    let client = ProviderClient::with_http_client(config, http_client);
 
     let generated = client
         .complete_text_with_managed_pool(messages, &keys)

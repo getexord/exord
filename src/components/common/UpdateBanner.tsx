@@ -39,7 +39,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
     <aside
       role="status"
       aria-label={t("updater.toast_title", { version })}
-      className={`fixed right-5 z-40 w-[360px] max-w-[calc(100vw-2.5rem)] glass-popover rounded-2xl bg-[var(--card-surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] p-4 flex flex-col gap-3 settings-enter ${
+      className={`fixed right-5 z-40 w-[360px] max-w-[calc(100vw-2.5rem)] glass-popover glass-under-dialog rounded-2xl bg-[var(--card-surface)] border border-[var(--card-border-strong)] shadow-[var(--shadow-popup)] p-4 flex flex-col gap-3 settings-enter ${
         hasBottomActionBar ? "bottom-[88px]" : "bottom-5"
       }`}
     >

@@ -140,7 +140,7 @@ const PROVIDER_ICONS = new Set<string>([
 ]);
 
 /** APIs that serve their own models only, so their logo fits any model id. */
-const FIRST_PARTY = new Set(["openai", "gemini", "mistral", "deepseek"]);
+const FIRST_PARTY = new Set(["openai", "anthropic", "gemini", "mistral", "deepseek"]);
 
 /**
  * With a model id this is the logo of the model, whoever serves it. An unknown

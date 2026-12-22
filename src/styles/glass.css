@@ -72,8 +72,20 @@
   background-image: var(--glass-sheen);
   background-origin: border-box;
   box-shadow: var(--glass-rim), var(--glass-shadow-float);
-  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(170%);
-  backdrop-filter: blur(var(--glass-blur-float)) var(--lens,) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--glass-blur-float));
+  backdrop-filter: blur(var(--glass-blur-float));
+}
+/* Rounder than the plain surfaces: the bent edge is as wide as the corner. */
+[data-glass="on"] .sidebar {
+  border-top-right-radius: var(--glass-radius);
+  border-bottom-right-radius: var(--glass-radius);
+}
+[data-glass="on"] .glass-popover.rounded-card { border-radius: var(--glass-radius); }
+[data-glass="on"] .glass-popover.rounded-2xl { border-radius: var(--glass-radius-sm); }
+/* The lens frosts the middle itself and keeps the edge sharp. */
+[data-glass="on"] .glass-popover.glass-popover.glass-popover[style*="--lens"],
+[data-glass="on"] .sidebar.sidebar[style*="--lens"] {
+  backdrop-filter: var(--lens);
 }
 /* A list opened inside a dialog cannot blur the form below it: make it solid. */
 [data-glass="on"] .glass-popover .glass-popover.glass-popover.glass-popover {
@@ -81,16 +93,31 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-[data-glass="on"] .sidebar[data-open="false"] {
-  background-color: var(--glass-fill);
-  box-shadow: var(--glass-shadow-sm);
+/* At rest the sidebar covers plain background only: same glass, no filter. */
+[data-glass="on"] .sidebar[data-open="false"]:not([style*="--lens"]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 [data-glass="on"] .glass-popover.glass-popover.glass-popover[style*="--rim"],
-[data-glass="on"] .sidebar[data-open="true"][style*="--rim"] {
+[data-glass="on"] .sidebar.sidebar[style*="--rim"] {
+  background-color: transparent;
   box-shadow: var(--glass-shadow-float);
+}
+/* Under the veil of a dialog nobody sees the bend: do not pay for it. */
+[data-glass="on"]:has([aria-modal="true"])
+  .glass-under-dialog.glass-popover.glass-popover.glass-popover {
+  background-color: var(--card-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* A lighter veil, or the glass has only darkness to bend. */
+[data-glass="on"] {
+  --overlay: var(--glass-overlay);
+}
+/* Bands with their own fill inside a dialog. */
+[data-glass="on"] .glass-clear {
+  background-color: transparent;
 }
 
 /* Primary action: keeps the solid fill, so the label stays readable. */

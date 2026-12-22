@@ -26,6 +26,9 @@ pub struct AppSettings {
     /// (e.g. `[API_KEY_1]`) instead of the original values.
     #[serde(default)]
     pub keep_placeholders_on_paste: bool,
+    /// When true, the shortcut improves the selected text at once, without a click.
+    #[serde(default)]
+    pub sharpen_on_trigger: bool,
     /// The project the user picked last in the popup. Written by the backend only
     /// (`set_last_project_id`); `save_settings` keeps the stored value.
     #[serde(default)]
@@ -50,6 +53,7 @@ impl Default for AppSettings {
             shortcut: default_shortcut(),
             glass_surfaces: false,
             keep_placeholders_on_paste: false,
+            sharpen_on_trigger: false,
             last_project_id: None,
         }
     }
@@ -181,6 +185,7 @@ pub async fn save_settings(app: AppHandle, mut settings: AppSettings) -> Result<
         }
     };
     settings.shortcut = normalized;
+    crate::tray::apply_language(&app, &settings);
 
     let path = get_settings_path(&app)?;
     tokio::task::spawn_blocking(move || {
@@ -210,6 +215,7 @@ mod tests {
             shortcut: "Ctrl+Alt+P".to_string(),
             glass_surfaces: false,
             keep_placeholders_on_paste: true,
+            sharpen_on_trigger: true,
             last_project_id: Some("proj-1".to_string()),
         };
 

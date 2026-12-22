@@ -4,13 +4,16 @@ import {
   Check,
   Cpu,
   FolderGit2,
+  History,
   PenLine,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { RegisteredProject } from "../../types/project";
+import type { RecentResult } from "../../types/prompt";
 import { ProfilePopover } from "./ProfilePopover";
+import { RecentPopover } from "./RecentPopover";
 
-export type RailPopover = "profile" | "context" | null;
+export type RailPopover = "profile" | "context" | "recent" | null;
 
 interface PopupRailProps {
   openPopover: RailPopover;
@@ -18,6 +21,9 @@ interface PopupRailProps {
   availableProjects: RegisteredProject[];
   activeProject: RegisteredProject | null;
   attachedFiles: string[];
+  recentResults: RecentResult[];
+  onSelectRecent: (result: RecentResult) => void;
+  onClearRecent: () => void;
   onSelectProject: (id: string | null) => void;
   onOpenSettings: () => void;
   onOpenProviderSettings: () => void;
@@ -85,6 +91,9 @@ export const PopupRail: React.FC<PopupRailProps> = ({
   availableProjects,
   activeProject,
   attachedFiles,
+  recentResults,
+  onSelectRecent,
+  onClearRecent,
   onSelectProject,
   onOpenSettings,
   onOpenProviderSettings,
@@ -220,6 +229,27 @@ export const PopupRail: React.FC<PopupRailProps> = ({
                   : t("popup.rail_files_no_project")}
               </div>
             )}
+          </div>
+        )}
+      </div>
+
+      <div className="relative">
+        <RailButton
+          label={t("popup.rail_recent")}
+          motion="turn"
+          active={openPopover === "recent"}
+          hideTooltip={openPopover === "recent"}
+          onClick={() => toggle("recent")}
+        >
+          <History {...iconProps} />
+        </RailButton>
+        {openPopover === "recent" && (
+          <div className={POPOVER_CLASS}>
+            <RecentPopover
+              results={recentResults}
+              onSelect={onSelectRecent}
+              onClear={onClearRecent}
+            />
           </div>
         )}
       </div>

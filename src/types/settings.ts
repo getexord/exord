@@ -1,6 +1,7 @@
 export type BackendProviderId =
   | "openrouter"
   | "openai"
+  | "anthropic"
   | "gemini"
   | "groq"
   | "mistral"
@@ -23,6 +24,8 @@ export interface AppSettings {
   glass_surfaces?: boolean;
   /** Paste back with redaction placeholders instead of original values (default false). */
   keep_placeholders_on_paste?: boolean;
+  /** Improve the selected text as soon as the shortcut is pressed (default false). */
+  sharpen_on_trigger?: boolean;
   /** Last project picked in the popup. Written by the backend only. */
   last_project_id?: string | null;
 }

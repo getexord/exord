@@ -21,6 +21,8 @@
   --radius-input: 8px;
   --radius-chip: 6px;
   --radius-kbd: 5px;
+  --glass-radius: 30px;
+  --glass-radius-sm: 22px;
 
   /* Spacing scale */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
@@ -158,11 +160,11 @@
 
   /* Liquid Glass: clear glass, its edges and shadows, see glass.css */
   --glass-backdrop: linear-gradient(165deg, #F6F3EC 0%, #ECE7DC 100%);
-  --glass-blur-float: 14px;
+  --glass-blur-float: 9px;
   --glass-fill: rgba(255, 255, 255, 0.34);
   --glass-fill-hover: rgba(255, 255, 255, 0.70);
   --glass-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.22) 100%);
-  --glass-rim: inset 1px 1px 0.5px -0.5px #FFFFFF, inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(64, 48, 20, 0.14);
+  --glass-rim: inset 1px 1px 0.5px -0.5px #FFFFFF, inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(64, 48, 20, 0.14), inset 0 -7px 9px -7px #FFFFFF, inset 0 7px 9px -7px rgba(64, 48, 20, 0.20);
   --glass-shadow: 0 0 0 0.5px rgba(64, 48, 20, 0.14), 0 2px 5px rgba(64, 48, 20, 0.07), 0 14px 28px -12px rgba(64, 48, 20, 0.28);
   --glass-shadow-sm: 0 1px 3px rgba(64, 48, 20, 0.16);
   --glass-shadow-float: 0 0 0 0.5px rgba(64, 48, 20, 0.16), 0 4px 10px rgba(64, 48, 20, 0.10), 0 26px 50px -14px rgba(64, 48, 20, 0.38);
@@ -171,6 +173,8 @@
   --glass-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 55%);
   --glass-primary-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.60), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.30), 0 5px 14px -4px rgba(19, 17, 21, 0.45);
   --popover-glass-bg: rgba(253, 251, 247, 0.78);
+  --glass-frost: rgba(250, 249, 247, 0.72);
+  --glass-overlay: rgba(12, 10, 14, 0.26);
 }
 
 /* ---------- DARK (near-black and gold) ----------
@@ -265,11 +269,11 @@
 
     /* Liquid Glass */
     --glass-backdrop: linear-gradient(165deg, #0E0C0A 0%, #060505 100%);
-    --glass-blur-float: 14px;
+    --glass-blur-float: 9px;
     --glass-fill: rgba(255, 246, 228, 0.045);
     --glass-fill-hover: rgba(255, 246, 228, 0.12);
     --glass-sheen: linear-gradient(160deg, rgba(255, 250, 240, 0.10) 0%, rgba(255, 250, 240, 0.01) 45%, rgba(255, 250, 240, 0.04) 100%);
-    --glass-rim: inset 1px 1px 0.5px -0.5px rgba(255, 250, 240, 0.55), inset -1px -1px 0.5px -0.5px rgba(255, 250, 240, 0.35), inset 0 0 0 0.5px rgba(255, 250, 240, 0.10);
+    --glass-rim: inset 1px 1px 0.5px -0.5px rgba(255, 250, 240, 0.55), inset -1px -1px 0.5px -0.5px rgba(255, 250, 240, 0.35), inset 0 0 0 0.5px rgba(255, 250, 240, 0.10), inset 0 -8px 10px -8px rgba(255, 250, 240, 0.34), inset 0 8px 10px -8px rgba(255, 250, 240, 0.20);
     --glass-shadow: 0 2px 5px rgba(0, 0, 0, 0.35), 0 16px 32px -14px rgba(0, 0, 0, 0.85);
     --glass-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.50);
     --glass-shadow-float: 0 4px 10px rgba(0, 0, 0, 0.45), 0 28px 56px -14px rgba(0, 0, 0, 0.90);
@@ -278,6 +282,8 @@
     --glass-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 55%);
     --glass-primary-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.95), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.60), 0 5px 14px -4px rgba(0, 0, 0, 0.65);
     --popover-glass-bg: rgba(20, 18, 15, 0.58);
+    --glass-frost: rgba(24, 22, 20, 0.60);
+    --glass-overlay: rgba(0, 0, 0, 0.42);
   }
 }
 
@@ -370,11 +376,11 @@
 
   /* Liquid Glass */
   --glass-backdrop: linear-gradient(165deg, #0E0C0A 0%, #060505 100%);
-  --glass-blur-float: 14px;
+  --glass-blur-float: 9px;
   --glass-fill: rgba(255, 246, 228, 0.045);
   --glass-fill-hover: rgba(255, 246, 228, 0.12);
   --glass-sheen: linear-gradient(160deg, rgba(255, 250, 240, 0.10) 0%, rgba(255, 250, 240, 0.01) 45%, rgba(255, 250, 240, 0.04) 100%);
-  --glass-rim: inset 1px 1px 0.5px -0.5px rgba(255, 250, 240, 0.55), inset -1px -1px 0.5px -0.5px rgba(255, 250, 240, 0.35), inset 0 0 0 0.5px rgba(255, 250, 240, 0.10);
+  --glass-rim: inset 1px 1px 0.5px -0.5px rgba(255, 250, 240, 0.55), inset -1px -1px 0.5px -0.5px rgba(255, 250, 240, 0.35), inset 0 0 0 0.5px rgba(255, 250, 240, 0.10), inset 0 -8px 10px -8px rgba(255, 250, 240, 0.34), inset 0 8px 10px -8px rgba(255, 250, 240, 0.20);
   --glass-shadow: 0 2px 5px rgba(0, 0, 0, 0.35), 0 16px 32px -14px rgba(0, 0, 0, 0.85);
   --glass-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.50);
   --glass-shadow-float: 0 4px 10px rgba(0, 0, 0, 0.45), 0 28px 56px -14px rgba(0, 0, 0, 0.90);
@@ -383,6 +389,8 @@
   --glass-primary-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 55%);
   --glass-primary-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.95), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.60), 0 5px 14px -4px rgba(0, 0, 0, 0.65);
   --popover-glass-bg: rgba(20, 18, 15, 0.58);
+  --glass-frost: rgba(24, 22, 20, 0.60);
+  --glass-overlay: rgba(0, 0, 0, 0.42);
 }
 
 ::selection { background: var(--selection-bg); color: var(--text); }

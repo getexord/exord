@@ -25,6 +25,13 @@ export const PROVIDERS: ProviderDef[] = [
     keyUrl: "https://platform.openai.com/api-keys",
   },
   {
+    id: "anthropic",
+    backendProvider: "anthropic",
+    baseUrl: "https://api.anthropic.com/v1",
+    requiresKey: true,
+    keyUrl: "https://platform.claude.com/keys/api-keys",
+  },
+  {
     id: "gemini",
     backendProvider: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -76,13 +83,6 @@ export const PROVIDERS: ProviderDef[] = [
     backendProvider: "custom",
     baseUrl: "",
     requiresKey: true,
-  },
-  {
-    id: "anthropic",
-    backendProvider: "custom",
-    baseUrl: "",
-    requiresKey: false,
-    disabled: true,
   },
 ];
 

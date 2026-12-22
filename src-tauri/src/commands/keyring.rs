@@ -1,5 +1,4 @@
 use crate::keyring::{self, ApiKeyMetadata, KeyStatus};
-use zeroize::Zeroizing;
 
 #[tauri::command]
 pub async fn set_api_key(
@@ -71,27 +70,11 @@ async fn validate_key_against_provider(provider_id: &str, secret: &str) -> KeySt
     let base_provider = crate::keyring::base_provider_from_scope(provider_id);
     let base_url = match crate::provider::models::get_provider_base_url(base_provider, "") {
         Ok(u) => u,
-        Err(_) => {
-            if base_provider == "anthropic" {
-                "https://api.anthropic.com/v1".to_string()
-            } else {
-                return KeyStatus::Active;
-            }
-        }
+        Err(_) => return KeyStatus::Active,
     };
 
-    let req = if base_provider == "anthropic" {
-        client
-            .get("https://api.anthropic.com/v1/models")
-            .header("x-api-key", secret.trim())
-            .header("anthropic-version", "2023-06-01")
-    } else {
-        let url = format!("{}/models", base_url.trim_end_matches('/'));
-        let auth_header = Zeroizing::new(format!("Bearer {}", secret.trim()));
-        client
-            .get(&url)
-            .header("Authorization", auth_header.as_str())
-    };
+    let url = format!("{}/models", base_url.trim_end_matches('/'));
+    let req = crate::provider::models::with_auth_headers(client.get(&url), &base_url, secret.trim());
 
     match req.send().await {
         Ok(res) => {

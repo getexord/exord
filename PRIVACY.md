@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Effective date:** November 16, 2026  
-**Applies to:** Exord desktop application (`v0.1.3`)  
+**Applies to:** Exord desktop application (`v0.1.4`)  
 **Maintainer:** SiRec (Exord Project)  
 **Privacy contact:** `contact.exord@tuta.io`
 
@@ -9,7 +9,7 @@ Exord is built around a strict local-first, Bring Your Own Key (BYOK) architectu
 
 ## 1. Zero Telemetry
 
-Exord contains **no telemetry, analytics, crash reporting, or tracking SDKs**. The application makes zero calls to Exord-operated servers in `Beta 0.1` (`v0.1.3`). The only automatic non-provider request is a signed update check against GitHub Releases (`https://github.com/getexord/exord/releases/latest/download/latest.json`) performed 3 seconds after the main window opens, which sends no user data, prompt text, or usage counters.
+Exord contains **no telemetry, analytics, crash reporting, or tracking SDKs**. The application makes zero calls to Exord-operated servers in `Beta 0.1` (`v0.1.4`). The only automatic non-provider request is a signed update check against GitHub Releases (`https://github.com/getexord/exord/releases/latest/download/latest.json`) performed 3 seconds after the main window opens, which sends no user data, prompt text, or usage counters.
 
 Usage statistics shown in the Settings window (such as prompt count, apply rate, average latency, and complexity distribution) are plain numeric counters stored solely on your own computer in your local app configuration directory (`stats.json`). Prompt text and file contents are never written to stats or logs.
 

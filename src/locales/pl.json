@@ -100,7 +100,7 @@
       "custom": "Własny adres URL",
       "custom_desc": "Dowolny punkt końcowy zgodny z OpenAI",
       "anthropic": "Anthropic",
-      "anthropic_desc": "Wkrótce",
+      "anthropic_desc": "Dostęp API do modeli Claude od Anthropic",
       "get_key": "Uzyskaj klucz",
       "url_label": "Adres bazowy URL",
       "url_placeholder": "https://api.example.com/v1",
@@ -178,6 +178,12 @@
       "test_error_no_key": "Brak skonfigurowanego klucza API dla tego dostawcy."
     },
     "shortcut": {
+      "daily_eyebrow": "Na co dzień",
+      "sharpen_on_trigger_title": "Poprawiaj od razu po skrócie",
+      "sharpen_on_trigger_desc": "Zaznaczony tekst trafia do modelu od razu, bez klikania. Sekrety nadal są najpierw maskowane.",
+      "autostart_title": "Uruchamiaj razem z systemem",
+      "autostart_desc": "Exord czeka w zasobniku, więc skrót działa od razu po zalogowaniu.",
+      "autostart_error": "System nie przyjął tej zmiany.",
       "title": "Skrót",
       "description": "Globalny skrót klawiszowy do poprawy zaznaczonego promptu.",
       "label": "Skrót aktywacji",
@@ -308,6 +314,20 @@
     "error_network": "Nie można połączyć się z dostawcą. Sprawdź połączenie lub adres URL."
   },
   "popup": {
+    "title_ready": "Twój prompt",
+    "title_result": "Ulepszony prompt",
+    "title_already_good": "Ten prompt jest już dobry",
+    "original": "Oryginał",
+    "result_label": "Ulepszony prompt, można edytować",
+    "insights": "Uwagi modelu ({{count}})",
+    "insights_unverified": "Niezweryfikowane",
+    "insights_assumptions": "Przyjęte założenia",
+    "insights_notes": "Uwaga",
+    "rail_recent": "Ostatnie wyniki",
+    "recent_title": "Ostatnie wyniki",
+    "recent_clear": "Wyczyść listę",
+    "recent_note": "Tylko w pamięci, znikają po zamknięciu Exorda.",
+    "recent_empty": "Tu pojawią się prompty poprawione w tej sesji.",
     "title": "Exord",
     "state_ready": "Gotowy",
     "state_thinking": "Przetwarzanie",
@@ -384,7 +404,7 @@
   },
   "onboarding": {
     "title": "Witaj w Exord",
-    "subtitle": "Lokalny pre-flight promptów w Ruście pod skrótem Ctrl + Shift + Space. Pliki .env oraz klucze z dysku nigdy nie są czytane.",
+    "subtitle": "Lokalny pre-flight promptów w Ruście pod skrótem {{shortcut}}. Pliki .env oraz klucze z dysku nigdy nie są czytane.",
     "continue_to_settings": "Przejdź do ustawień",
     "step1_title": "Wybierz silnik AI",
     "step1_desc": "Własny klucz API lub lokalnie przez Ollamę albo LM Studio.",
@@ -397,6 +417,10 @@
     "step3_desc": "Otwórz okno popup bezpośrednio teraz.",
     "step3_action": "Przetestuj",
     "sample_prompt": "Napraw odświeżanie tokena logowania w auth.rs i zachowaj obsługę błędów"
+  },
+  "tray": {
+    "settings": "Ustawienia",
+    "quit": "Zamknij Exord"
   },
   "dev": {
     "test_update": "Test update",
@@ -414,6 +438,7 @@
     "update_now": "Zaktualizuj teraz",
     "whats_new": "Co nowego",
     "close": "Zamknij",
+    "modal_version": "Exord {{version}}",
     "modal_heading": "Co nowego",
     "sidebar_available": "Dostępna v{{version}}",
     "downloading": "Pobieranie aktualizacji… {{percent}}%",

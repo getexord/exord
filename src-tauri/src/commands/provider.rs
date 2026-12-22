@@ -1,7 +1,8 @@
 use crate::commands::settings::get_settings;
 use crate::keyring;
 use crate::provider::client::{
-    complete_prompt_with_provider_failover, FailoverProviderTarget, PoolKey,
+    complete_prompt_with_provider_failover_using, shared_http_client, FailoverProviderTarget,
+    PoolKey,
 };
 use crate::provider::types::{ChatMessage, SharpenResponse};
 use serde::{Deserialize, Serialize};
@@ -498,6 +499,9 @@ pub async fn sharpen_prompt(
 ) -> Result<SharpenResponse, String> {
     let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
     let run_id = if let Some(state) = app.try_state::<crate::commands::popup::PopupState>() {
+        state
+            .auto_sharpen
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         begin_sharpen_run(&state, cancel_tx)
     } else {
         0
@@ -604,12 +608,18 @@ pub async fn sharpen_prompt(
         user_msg.content.push_str(language_reminder(settings.always_output_english));
     }
 
+    let http_client = shared_http_client().map_err(|e| e.to_string())?;
     let start_time = std::time::Instant::now();
     let result = tokio::select! {
         _ = cancel_rx.changed() => {
             return Err("Cancelled".to_string());
         }
-        res = complete_prompt_with_provider_failover(&targets, messages, Duration::from_secs(30)) => res,
+        res = complete_prompt_with_provider_failover_using(
+            &http_client,
+            &targets,
+            messages,
+            Duration::from_secs(30),
+        ) => res,
     };
     let latency_ms = start_time.elapsed().as_millis() as u64;
 

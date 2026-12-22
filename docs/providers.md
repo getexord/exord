@@ -15,7 +15,7 @@ Unverified providers or providers without a documented models endpoint are marke
 | Ollama | `http://localhost:11434/v1` | `http://localhost:11434/v1/models` | https://ollama.com/blog/openai-compatibility | Verified | Local server. No key required. |
 | LM Studio | `http://localhost:1234/v1` | `http://localhost:1234/v1/models` | https://lmstudio.ai/docs/api/openai-api | Verified | Local server. No key required. |
 | Custom URL | User-defined | `{base}/models` | . | User-configured | Custom OpenAI-compatible endpoint. Requires key if configured. |
-| Anthropic | (not OpenAI-compatible) | . | . | Unverified / Unsupported | Anthropic lacks an OpenAI-compatible `/models` endpoint. Disabled. |
+| Anthropic | `https://api.anthropic.com/v1` | `https://api.anthropic.com/v1/models` | https://platform.claude.com/docs/en/api/openai-sdk | Documented, not tested with a live key | Chat goes through the OpenAI-compatible `/chat/completions` (`Authorization: Bearer`), `/models` needs `x-api-key` and `anthropic-version`. No `temperature` is sent (HTTP 400 on current models). Anthropic describes the compatibility layer as meant for testing; the native Messages API is the fallback if it goes away. Keys that are not bound to a workspace may need the `anthropic-workspace-id` header, which Exord does not send. |
 
 ## Provider Logos and Trademark Permissions
 
@@ -33,7 +33,7 @@ Check of `assets/providers/`: no third-party raster logo files are bundled in th
 | Together | https://www.together.ai | Not documented | Logo (LobeHub Icons) | Permission not documented. |
 | Ollama | https://ollama.com | Not documented | Logo (Simple Icons), text color | Permission not documented. |
 | LM Studio | https://lmstudio.ai | Not documented | Logo (Simple Icons) | Permission not documented. |
-| Anthropic | https://www.anthropic.com | Prohibited | Logo (Simple Icons), next to Anthropic models only | Exord design rules forbid any shapes resembling Anthropic/Claude logos. |
+| Anthropic | https://www.anthropic.com | Prohibited | Logo (Simple Icons), next to Anthropic models and, since `v0.1.4`, the provider | Exord design rules forbid any shapes resembling Anthropic/Claude logos. |
 | Custom URL | N/A | N/A | Neutral globe | Custom user-provided endpoint. |
 
 **Conclusion**: No official brand files are bundled. The logos are redrawn shapes from open icon sets; OpenAI, Google and Anthropic ask for prior permission, so replace them with neutral marks (`ProviderMark` without a matching key) if an owner objects.
