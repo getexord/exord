@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AlertTriangle,
   ArrowDownToLine,
   ArrowLeft,
   Check,
@@ -10,20 +9,26 @@ import {
   Copy,
   Eye,
   RotateCw,
-  ShieldCheck,
   SlidersHorizontal,
   Undo2,
   X,
 } from "lucide-react";
-import { Mascot } from "../components/common/Mascot";
+import type { MascotState } from "../components/common/Mascot";
+import { PopupHeader } from "../components/popup/PopupHeader";
 import { PopupIconButton } from "../components/popup/PopupIconButton";
+import { PopupPrimaryButton } from "../components/popup/PopupPrimaryButton";
 import { PopupRail, RailPopover } from "../components/popup/PopupRail";
+import { ResultPanel } from "../components/popup/ResultPanel";
+import { ElapsedSeconds, ThinkingPanel } from "../components/popup/ThinkingPanel";
+import { ProviderMark } from "../components/ui/ProviderMark";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   SharpenResponse,
   RedactionSummary,
   PromptCandidate,
+  PromptInsights,
+  RecentResult,
 } from "../types/prompt";
 import { AppSettings } from "../types/settings";
 import { PopupContextInfo, RegisteredProject, SendPreview } from "../types/project";
@@ -37,9 +42,11 @@ import {
 } from "../utils/theme";
 import { classifyProviderError } from "../utils/providerErrors";
 
-/** Keyboard shortcuts of the error state (Ctrl on Windows and Linux). */
-const RETRY_SHORTCUT = "Ctrl+R";
+/** Shown in the tooltip of the error state (Ctrl on Windows and Linux). */
 const PASTE_ORIGINAL_SHORTCUT = "Ctrl+Shift+O";
+
+const MAX_RECENT_RESULTS = 5;
+const NO_INSIGHTS: PromptInsights = { assumptions: [], unverified: [], notes: "" };
 
 export type PopupState = "ready" | "thinking" | "changes" | "error";
 
@@ -63,6 +70,7 @@ interface PopupViewProps {
 const PROVIDER_NAMES: Record<string, string> = {
   openrouter: "OpenRouter",
   openai: "OpenAI",
+  anthropic: "Anthropic",
   gemini: "Google Gemini",
   groq: "Groq",
   mistral: "Mistral",
@@ -121,6 +129,13 @@ const isMissingModelConfigError = (details: ErrorDetails | null): boolean =>
         /no api key|credential store/i.test(details.raw))
   );
 
+const HEADER_MASCOT: Record<PopupState, MascotState> = {
+  ready: "idle",
+  thinking: "generating",
+  changes: "success",
+  error: "error",
+};
+
 export const PopupView: React.FC<PopupViewProps> = ({
   initialPrompt,
   onClose,
@@ -141,6 +156,11 @@ export const PopupView: React.FC<PopupViewProps> = ({
   const [applied, setApplied] = useState<boolean>(false);
   const [errorDetails, setErrorDetails] = useState<ErrorDetails | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>("OpenRouter");
+  const [activeModel, setActiveModel] = useState<{ provider: string; id: string } | null>(null);
+  const [insights, setInsights] = useState<PromptInsights>(NO_INSIGHTS);
+  const [alreadyGood, setAlreadyGood] = useState<boolean>(false);
+  const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
+  const shownResultIdRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const requestIdRef = useRef<number>(0);
@@ -194,6 +214,11 @@ export const PopupView: React.FC<PopupViewProps> = ({
         if (settings.provider) {
           setActiveProvider(
             PROVIDER_NAMES[settings.provider] || settings.provider
+          );
+          setActiveModel(
+            settings.model_id
+              ? { provider: settings.provider, id: settings.model_id }
+              : null
           );
         }
         setHideMascot(Boolean(settings.hide_mascot));
@@ -265,15 +290,6 @@ export const PopupView: React.FC<PopupViewProps> = ({
       ? availableProjects.find((p) => p.id === selectedProjectId) || null
       : null;
 
-  const effectivePrompt = promptText.trim() || t("popup.idle_prompt");
-  const cornerMascotVisible =
-    !hideMascot && (state === "thinking" || state === "changes");
-  const showAutoChip = autoSelected !== null && activeProject !== null;
-  const hasHeaderBadges =
-    showAutoChip ||
-    Boolean(redactionSummary && redactionSummary.total_masked > 0) ||
-    riskFlags.length > 0;
-  const showHeader = hasHeaderBadges || cornerMascotVisible;
   const errorDescKey = errorDetails
     ? ERROR_DESC_KEYS[classifyProviderError(errorDetails.raw)]
     : undefined;
@@ -282,6 +298,21 @@ export const PopupView: React.FC<PopupViewProps> = ({
     refinedMasked.trim().length > 0;
   const outputPrompt =
     canKeepPlaceholders && keepPlaceholders ? refinedMasked : refinedPrompt;
+  const hasPrompt = promptText.trim().length > 0;
+  const hasOutput = outputPrompt.trim().length > 0;
+
+  const showResult = (result: RecentResult) => {
+    shownResultIdRef.current = result.id;
+    setRefinedPrompt(result.refined);
+    setRefinedMasked(result.masked);
+    setKeepPlaceholders(keepPlaceholdersDefaultRef.current);
+    setAlreadyGood(result.alreadyGood);
+    setInsights(result.insights);
+    setRedactionSummary(result.redaction);
+    setRiskFlags(result.riskFlags);
+    setAttachedFiles(result.files);
+    setState("changes");
+  };
 
   const triggerSharpen = async (
     textToRun?: string,
@@ -323,8 +354,6 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
       if (!isMountedRef.current || reqId !== requestIdRef.current) return;
 
-      setAttachedFiles(response.context_files || []);
-
       const candidateText =
         pickCandidateText(response.candidates, response.recommended_variant) ||
         promptToSharpen;
@@ -333,12 +362,25 @@ export const PopupView: React.FC<PopupViewProps> = ({
         response.recommended_variant
       );
 
-      setRefinedPrompt(candidateText);
-      setRefinedMasked(maskedText);
-      setKeepPlaceholders(keepPlaceholdersDefaultRef.current);
-      setRedactionSummary(response.redaction_summary || null);
-      setRiskFlags(response.risk_flags || []);
-      setState("changes");
+      const result: RecentResult = {
+        id: reqId,
+        createdAt: Date.now(),
+        original: promptToSharpen,
+        refined: candidateText,
+        masked: maskedText,
+        alreadyGood: response.already_good === true,
+        insights: {
+          assumptions: response.assumptions || [],
+          unverified: response.unverified || [],
+          notes: (response.notes || "").trim(),
+        },
+        redaction: response.redaction_summary || null,
+        riskFlags: response.risk_flags || [],
+        files: response.context_files || [],
+        projectName: response.active_project || null,
+      };
+      setRecentResults((prev) => [result, ...prev].slice(0, MAX_RECENT_RESULTS));
+      showResult(result);
     } catch (err) {
       if (!isMountedRef.current || reqId !== requestIdRef.current) return;
       const errMsg =
@@ -404,6 +446,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
     setAutoSelected(ctx.auto_selected ?? null);
 
     setState("ready");
+    if (ctx.auto_sharpen && captured.trim()) {
+      void triggerSharpen(captured, ctx.selected_project_id ?? "none");
+    }
   };
 
   useEffect(() => {
@@ -472,6 +517,34 @@ export const PopupView: React.FC<PopupViewProps> = ({
     }
   };
 
+  // Edits go to the variant on screen and are kept in the recent list too.
+  const handleEditResult = (value: string) => {
+    const masked = canKeepPlaceholders && keepPlaceholders;
+    if (masked) setRefinedMasked(value);
+    else setRefinedPrompt(value);
+    setRecentResults((prev) =>
+      prev.map((item) =>
+        item.id === shownResultIdRef.current
+          ? { ...item, [masked ? "masked" : "refined"]: value }
+          : item
+      )
+    );
+  };
+
+  const handleSelectRecent = (result: RecentResult) => {
+    if (state === "thinking") {
+      requestIdRef.current += 1;
+      invoke("cancel_sharpen").catch(() => {});
+    }
+    closePreview();
+    setOpenPopover(null);
+    setErrorDetails(null);
+    setCopied(false);
+    setCopiedFallback(false);
+    setPromptText(result.original);
+    showResult(result);
+  };
+
   const handleStartSharpening = () => {
     triggerSharpen();
   };
@@ -530,9 +603,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
     : t("popup.copied_fallback");
 
   const handleCopy = async () => {
-    const textToCopy = outputPrompt || effectivePrompt;
+    if (!hasOutput) return;
     try {
-      await copyText(textToCopy);
+      await copyText(outputPrompt);
       setCopied(true);
       setTimeout(() => {
         if (isMountedRef.current) setCopied(false);
@@ -678,8 +751,8 @@ export const PopupView: React.FC<PopupViewProps> = ({
   };
 
   const handleApply = async () => {
-    if (applied) return;
-    const textToApply = outputPrompt || effectivePrompt;
+    if (applied || !hasOutput) return;
+    const textToApply = outputPrompt;
     setApplied(true);
     try {
       if (manualPaste) {
@@ -785,7 +858,51 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [state, promptText, refinedPrompt, selectedProjectId, applied, errorDetails, openPopover, previewOpen, pasteOriginalState, manualPaste, onClose]);
+  });
+
+  const missingModel = state === "error" && isMissingModelConfigError(errorDetails);
+  const headerTitle = {
+    ready: t("popup.title_ready"),
+    thinking: t("popup.sharpening"),
+    changes: alreadyGood ? t("popup.title_already_good") : t("popup.title_result"),
+    error: missingModel ? t("popup.no_model_title") : t("popup.error_title"),
+  }[state];
+  const headerSubtitle = missingModel ? null : (
+    <>
+      {state === "thinking" && (
+        <>
+          <ElapsedSeconds />
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      {activeModel && (
+        <>
+          <ProviderMark providerId={activeModel.provider} modelId={activeModel.id} size="xs" />
+          <span className="truncate" title={activeModel.id}>
+            {activeModel.id.split("/").pop()}
+          </span>
+        </>
+      )}
+      {activeProject && (
+        <>
+          {activeModel && <span aria-hidden="true">·</span>}
+          <span
+            className="truncate shrink-0 max-w-[45%]"
+            title={
+              autoSelected === "path"
+                ? t("popup.auto_chip_tooltip_path")
+                : autoSelected === "last"
+                  ? t("popup.auto_chip_tooltip_last")
+                  : undefined
+            }
+          >
+            {activeProject.name}
+            {autoSelected && ` (${t("popup.auto_chip")})`}
+          </span>
+        </>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -805,6 +922,9 @@ export const PopupView: React.FC<PopupViewProps> = ({
           availableProjects={availableProjects}
           activeProject={activeProject}
           attachedFiles={attachedFiles}
+          recentResults={recentResults}
+          onSelectRecent={handleSelectRecent}
+          onClearRecent={() => setRecentResults([])}
           onSelectProject={(id) => void handleSelectProject(id)}
           onOpenSettings={() => void handleOpenSettings()}
           onOpenProviderSettings={() => void handleOpenSettings("provider")}
@@ -813,72 +933,15 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
         <div
           data-tauri-drag-region
-          className="relative flex-1 min-w-0 p-5 flex flex-col gap-4"
+          className="relative flex-1 min-w-0 p-4 flex flex-col gap-3"
         >
-          {!hideMascot && state === "thinking" && (
-            <div className="absolute top-2 left-3 z-20 pointer-events-none drop-shadow-md overflow-visible">
-              <Mascot state="generating" size={50} className="overflow-visible" />
-            </div>
+          {!(state === "ready" && previewOpen) && (
+            <PopupHeader
+              title={headerTitle}
+              subtitle={headerSubtitle}
+              mascot={hideMascot ? null : HEADER_MASCOT[state]}
+            />
           )}
-          {!hideMascot && state === "changes" && (
-            <div className="absolute top-2 left-3 z-20 pointer-events-none drop-shadow-md overflow-visible">
-              <Mascot state="success" size={50} className="overflow-visible" />
-            </div>
-          )}
-
-          {showHeader && (
-            <div
-              data-tauri-drag-region
-              className="flex items-center justify-end gap-2 min-h-[28px] pb-1 select-none min-w-0"
-            >
-              <div className="flex items-center justify-end flex-wrap gap-1.5 min-w-0">
-                {showAutoChip && (
-                  <div
-                    className="liquid-glass flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--subpanel-surface)] text-[var(--text-muted)] text-[11px] font-medium select-none shrink-0 max-w-[160px]"
-                    title={
-                      autoSelected === "path"
-                        ? t("popup.auto_chip_tooltip_path")
-                        : t("popup.auto_chip_tooltip_last")
-                    }
-                  >
-                    <span className="font-mono uppercase tracking-wide text-[10px]">
-                      {t("popup.auto_chip")}
-                    </span>
-                    <span className="truncate text-[var(--text)]">
-                      {activeProject?.name}
-                    </span>
-                  </div>
-                )}
-                {redactionSummary && redactionSummary.total_masked > 0 && (
-                  <div
-                    className="liquid-glass glass-tinted flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--butter-border-subtle)] bg-[var(--tint-gold)] text-[var(--text)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
-                    title={t("popup.privacy_shield_tooltip", {
-                      categories: redactionSummary.categories.join(", "),
-                    })}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" />
-                    <span>
-                      {t("popup.privacy_shield", {
-                        count: redactionSummary.total_masked,
-                      })}
-                    </span>
-                  </div>
-                )}
-
-              {riskFlags.length > 0 && (
-                <div
-                  className="liquid-glass glass-tinted flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] text-[11px] font-medium select-none animate-in fade-in duration-150 shrink-0"
-                  title={t("popup.risk_flags_tooltip", {
-                    flags: riskFlags.join(", "),
-                  })}
-                >
-                  <AlertTriangle className="w-3 h-3 text-[var(--warning)] shrink-0" />
-                  <span>{t("popup.risk_flags_warning")}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
 
         {state === "ready" && previewOpen && (
           <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
@@ -941,70 +1004,46 @@ export const PopupView: React.FC<PopupViewProps> = ({
         )}
 
         {state === "ready" && !previewOpen && (
-          <div className="flex flex-col gap-4">
-            {!hideMascot && (
-              <div
-                data-tauri-drag-region
-                className="flex flex-col items-center justify-center my-2 relative"
-              >
-                <div className="pointer-events-none">
-                  <Mascot state="idle" size={76} />
-                </div>
-              </div>
-            )}
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <textarea
+              value={promptText}
+              onChange={(e) => setPromptText(e.target.value)}
+              placeholder={t("popup.idle_prompt")}
+              aria-label={t("popup.title_ready")}
+              rows={7}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
+              className="liquid-glass w-full rounded-2xl bg-[var(--card-surface-recess)] border border-[var(--card-border)] px-3.5 py-3 text-[12.5px] leading-[1.6] text-[var(--text)] font-sans resize-none select-text placeholder:text-[var(--text-muted)] transition-colors duration-[var(--dur-ui)] focus:outline-none focus:border-[var(--card-border-strong)]"
+              autoFocus
+            />
 
-            <div className="liquid-glass rounded-2xl relative bg-[var(--card-surface-recess)] border border-[var(--card-border)] p-4 flex flex-col max-h-[160px]">
-              <textarea
-                value={promptText}
-                onChange={(e) => setPromptText(e.target.value)}
-                placeholder={t("popup.idle_prompt")}
-                rows={3}
-                spellCheck={false}
-                autoCorrect="off"
-                autoCapitalize="off"
-                className="w-full bg-transparent border-0 outline-none text-xs text-[var(--text)] leading-relaxed font-sans resize-none focus:outline-none focus:ring-0 placeholder:text-[var(--text-muted)] select-text"
-                autoFocus
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between">
               <PopupIconButton
                 label={t("popup.preview_masked")}
                 motion="eye"
                 onClick={() => void handleShowPreview()}
-                disabled={!promptText.trim()}
+                disabled={!hasPrompt}
               >
                 <Eye className="motion-icon w-4 h-4" />
               </PopupIconButton>
-              <button
-                type="button"
-                data-motion="spark"
+              <PopupPrimaryButton
+                label={t("popup.sharpen")}
+                motion="spark"
                 onClick={handleStartSharpening}
-                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
-              >
-                <span className="motion-icon inline-block text-[13px] leading-none">✦</span>
-                <span>{t("popup.sharpen")}</span>
-              </button>
+                disabled={!hasPrompt}
+                icon={
+                  <span className="motion-icon inline-block text-[13px] leading-none">✦</span>
+                }
+              />
             </div>
           </div>
         )}
 
         {state === "thinking" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col items-center justify-center my-5 py-2">
-              <div className="w-6 h-6 border-2 border-[var(--surface-3)] border-t-[var(--mark)] rounded-full animate-spin" />
-              <span className="font-bold text-sm text-[var(--text)] mt-3">
-                {t("popup.sharpening")}
-              </span>
-            </div>
-
-            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-3.5 opacity-40 select-none max-h-[120px] overflow-hidden">
-              <p className="text-xs text-[var(--text-muted)] leading-relaxed font-sans line-clamp-3">
-                {effectivePrompt}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end pt-1">
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <ThinkingPanel original={promptText.trim()} />
+            <div className="flex items-center justify-end">
               <PopupIconButton
                 label={t("settings.provider.cancel")}
                 shortcut="Esc"
@@ -1019,28 +1058,17 @@ export const PopupView: React.FC<PopupViewProps> = ({
         )}
 
         {state === "changes" && (
-          <div className="flex flex-col gap-4">
-            <div className="liquid-glass rounded-2xl border border-[var(--border)] overflow-hidden divide-y divide-[var(--border)] font-mono text-xs shadow-sm max-h-[220px] overflow-y-auto">
-              <div className="bg-[var(--diff-del-bg)] text-[var(--diff-del-fg)] border-l-2 border-l-[var(--diff-del-fg)] p-3 flex items-start gap-2.5">
-                <span className="font-bold select-none text-[13px] leading-none shrink-0 mt-0.5">
-                  -
-                </span>
-                <span className="leading-relaxed break-words whitespace-pre-wrap">
-                  {effectivePrompt}
-                </span>
-              </div>
-
-              <div className="bg-[var(--diff-add-bg)] text-[var(--diff-add-fg)] border-l-2 border-l-[var(--diff-add-fg)] p-3 flex flex-col gap-2">
-                <div className="flex items-start gap-2.5">
-                  <span className="font-bold select-none text-[13px] leading-none shrink-0 mt-0.5">
-                    +
-                  </span>
-                  <span className="leading-relaxed font-medium break-words whitespace-pre-wrap">
-                    {outputPrompt}
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <ResultPanel
+              key={shownResultIdRef.current}
+              original={promptText.trim()}
+              value={outputPrompt}
+              onChange={handleEditResult}
+              insights={insights}
+              redaction={redactionSummary}
+              riskFlags={riskFlags}
+              compact={copiedFallback}
+            />
 
             {canKeepPlaceholders && (
               <label
@@ -1058,13 +1086,16 @@ export const PopupView: React.FC<PopupViewProps> = ({
             )}
 
             {copiedFallback && (
-              <div className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-2xl border border-[var(--card-border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium">
+              <div
+                role="status"
+                className="liquid-glass flex items-center gap-2 px-3 py-2 rounded-2xl border border-[var(--card-border-strong)] bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-medium"
+              >
                 <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
                 <span>{copiedNotice}</span>
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <PopupIconButton
                   label={t("popup.restore")}
@@ -1079,6 +1110,7 @@ export const PopupView: React.FC<PopupViewProps> = ({
                     label={copied ? t("popup.copied") : t("popup.copy")}
                     motion="copy"
                     onClick={handleCopy}
+                    disabled={!hasOutput}
                   >
                     {copied ? (
                       <Check className="w-4 h-4 text-[var(--success)]" />
@@ -1089,98 +1121,68 @@ export const PopupView: React.FC<PopupViewProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                data-motion={manualPaste ? "copy" : "insert"}
-                onClick={handleApply}
-                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)] flex items-center gap-1.5"
-              >
-                {applied ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : manualPaste ? (
-                  <Copy className="motion-icon w-3.5 h-3.5" />
-                ) : (
-                  <ArrowDownToLine className="motion-icon w-3.5 h-3.5" />
-                )}
-                <span>
-                  {applied
+              <PopupPrimaryButton
+                label={
+                  applied
                     ? t("settings.saved")
                     : manualPaste
                       ? t("popup.copy")
-                      : t("popup.replace")}
-                </span>
-              </button>
+                      : t("popup.replace")
+                }
+                motion={manualPaste ? "copy" : "insert"}
+                onClick={() => void handleApply()}
+                disabled={!hasOutput}
+                icon={
+                  applied ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : manualPaste ? (
+                    <Copy className="motion-icon w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowDownToLine className="motion-icon w-3.5 h-3.5" />
+                  )
+                }
+              />
             </div>
           </div>
         )}
 
         {state === "error" && isMissingModelConfigError(errorDetails) && (
-          <div className="flex flex-col gap-4 animate-in fade-in duration-[var(--dur-ui)]">
-            <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-4 flex flex-col items-center text-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-[var(--card-surface-recess)] border border-[var(--butter-border-subtle)] text-[var(--keycap-trigger-text)] flex items-center justify-center shrink-0">
-                <SlidersHorizontal className="w-5 h-5" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h3 className="font-bold text-sm text-[var(--text)] tracking-tight">
-                  {t("popup.no_model_title")}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-[300px]">
-                  {t("popup.no_model_desc")}
-                </p>
-              </div>
-            </div>
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <p className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--card-border)] px-3.5 py-3 text-[12.5px] text-[var(--text-muted)] leading-relaxed">
+              {t("popup.no_model_desc")}
+            </p>
 
             {renderOriginalCopiedNotice()}
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between">
               {renderPasteOriginalButton()}
 
-              <button
-                type="button"
-                data-motion="sliders"
+              <PopupPrimaryButton
+                label={t("popup.complete_setup_cta")}
+                motion="sliders"
                 onClick={() => void handleOpenSettings("provider")}
-                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] flex items-center gap-1.5"
-              >
-                <SlidersHorizontal className="motion-icon w-3.5 h-3.5" />
-                <span>{t("popup.complete_setup_cta")}</span>
-              </button>
+                icon={<SlidersHorizontal className="motion-icon w-3.5 h-3.5" />}
+              />
             </div>
           </div>
         )}
 
         {state === "error" && !isMissingModelConfigError(errorDetails) && (
-          <div className="flex flex-col gap-3.5 animate-in fade-in duration-[var(--dur-ui)]">
-            {!hideMascot && (
-              <div
-                data-tauri-drag-region
-                className="flex flex-col items-center justify-center my-1 relative"
-              >
-                <div className="pointer-events-none flex flex-col items-center">
-                  <Mascot state="error" size={96} />
-                  <div className="w-20 h-2 bg-black/40 rounded-full blur-[3px] -mt-1 dozy-ground-shadow" />
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col items-center gap-1 text-center px-2">
-              <h3 className="font-bold text-base text-[var(--text)] tracking-tight">
-                {t("popup.error_title")}
-              </h3>
-              <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-[290px]">
-                {errorDescKey
-                  ? t(errorDescKey)
-                  : t("popup.error_subtitle", { provider: activeProvider })}
-              </p>
-            </div>
+          <div className="flex flex-col gap-3 animate-in fade-in duration-[var(--dur-ui)]">
+            <p className="text-[12.5px] text-[var(--text-muted)] leading-relaxed">
+              {errorDescKey
+                ? t(errorDescKey)
+                : t("popup.error_subtitle", { provider: activeProvider })}
+            </p>
 
             <div className="liquid-glass rounded-2xl bg-[var(--subpanel-surface)] border border-[var(--border)] p-3 flex items-center justify-between gap-2.5 text-xs shadow-xs">
               <span className="w-1 h-9 rounded-full bg-[var(--danger)] shrink-0" />
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <span className="font-mono text-xs text-[var(--danger)] font-medium truncate">
-                  {errorDetails?.code || "HTTP 401 · invalid_api_key"}
+                  {errorDetails?.code}
                 </span>
                 <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
-                  {activeProvider} · {errorDetails?.elapsed || "2.1"}s
+                  {activeProvider} · {errorDetails?.elapsed}s
                 </span>
               </div>
               <PopupIconButton
@@ -1199,19 +1201,15 @@ export const PopupView: React.FC<PopupViewProps> = ({
 
             {renderOriginalCopiedNotice()}
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between">
               {renderPasteOriginalButton(PASTE_ORIGINAL_SHORTCUT)}
 
-              <button
-                type="button"
-                data-motion="turn"
+              <PopupPrimaryButton
+                label={t("popup.try_again")}
+                motion="turn"
                 onClick={handleStartSharpening}
-                title={RETRY_SHORTCUT}
-                className="liquid-glass-primary bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border border-[var(--btn-primary-border)] font-bold text-xs px-4 py-2 rounded-full hover:bg-[var(--btn-primary-hover-bg)] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--input-focus-ring)]"
-              >
-                <RotateCw className="motion-icon w-3.5 h-3.5" />
-                <span>{t("popup.try_again")}</span>
-              </button>
+                icon={<RotateCw className="motion-icon w-3.5 h-3.5" />}
+              />
             </div>
           </div>
         )}

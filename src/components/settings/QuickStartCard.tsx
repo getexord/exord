@@ -91,7 +91,9 @@ export const QuickStartCard: React.FC<QuickStartCardProps> = ({
               {t("onboarding.title")}
             </h1>
             <p className="text-[13px] text-[var(--text-muted)] leading-relaxed max-w-[460px]">
-              {t("onboarding.subtitle")}
+              {t("onboarding.subtitle", {
+                shortcut: formatShortcutLabel(shortcut),
+              })}
             </p>
           </div>
         </div>

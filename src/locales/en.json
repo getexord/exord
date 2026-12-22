@@ -100,7 +100,7 @@
       "custom": "Custom URL",
       "custom_desc": "Any OpenAI-compatible endpoint",
       "anthropic": "Anthropic",
-      "anthropic_desc": "Coming soon",
+      "anthropic_desc": "API access to Claude models from Anthropic",
       "get_key": "Get a key",
       "url_label": "Base URL",
       "url_placeholder": "https://api.example.com/v1",
@@ -178,6 +178,12 @@
       "test_error_no_key": "No API key configured for this provider."
     },
     "shortcut": {
+      "daily_eyebrow": "Everyday use",
+      "sharpen_on_trigger_title": "Improve right after the shortcut",
+      "sharpen_on_trigger_desc": "The selected text is sent to your model at once, without a click. Secrets are still masked first.",
+      "autostart_title": "Start with the system",
+      "autostart_desc": "Exord waits in the tray, so the shortcut works right after you log in.",
+      "autostart_error": "The system did not accept this change.",
       "title": "Shortcut",
       "description": "Global hotkey to improve the selected prompt.",
       "label": "Activation hotkey",
@@ -308,6 +314,20 @@
     "error_network": "Could not connect to provider. Check network or base URL."
   },
   "popup": {
+    "title_ready": "Your prompt",
+    "title_result": "Improved prompt",
+    "title_already_good": "Already a good prompt",
+    "original": "Original",
+    "result_label": "Improved prompt, editable",
+    "insights": "Model notes ({{count}})",
+    "insights_unverified": "Not verified",
+    "insights_assumptions": "Assumed",
+    "insights_notes": "Note",
+    "rail_recent": "Recent results",
+    "recent_title": "Recent results",
+    "recent_clear": "Clear the list",
+    "recent_note": "Kept in memory only, gone when Exord quits.",
+    "recent_empty": "Improved prompts from this session will appear here.",
     "title": "Exord",
     "state_ready": "Ready",
     "state_thinking": "Thinking",
@@ -384,7 +404,7 @@
   },
   "onboarding": {
     "title": "Welcome to Exord",
-    "subtitle": "Local prompt pre-flight in Rust under Ctrl + Shift + Space. Your .env files and private keys on disk are never read.",
+    "subtitle": "Local prompt pre-flight in Rust under {{shortcut}}. Your .env files and private keys on disk are never read.",
     "continue_to_settings": "Continue to settings",
     "step1_title": "Choose an AI engine",
     "step1_desc": "Use your own API key or run locally with Ollama or LM Studio.",
@@ -397,6 +417,10 @@
     "step3_desc": "Open the floating popup right now.",
     "step3_action": "Test",
     "sample_prompt": "Fix the login token refresh logic in auth.rs and preserve error handling"
+  },
+  "tray": {
+    "settings": "Settings",
+    "quit": "Quit Exord"
   },
   "dev": {
     "test_update": "Test update",
@@ -414,6 +438,7 @@
     "update_now": "Update now",
     "whats_new": "What's new",
     "close": "Close",
+    "modal_version": "Exord {{version}}",
     "modal_heading": "What's new",
     "sidebar_available": "Available v{{version}}",
     "downloading": "Downloading update… {{percent}}%",

@@ -116,6 +116,50 @@ impl From<&Zeroizing<String>> for PoolKey {
     }
 }
 
+/// Rewriting should stay close to the original, so a low temperature where it is allowed.
+const SHARPEN_TEMPERATURE: f32 = 0.2;
+
+static FIXED_TEMPERATURE_MODELS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn fixed_temperature_models() -> &'static Mutex<HashSet<String>> {
+    FIXED_TEMPERATURE_MODELS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// The temperature to send, or `None` for models that answer HTTP 400 to any custom value:
+/// current Claude models, OpenAI reasoning models and those that refused it in this session.
+fn temperature_for(model: &str) -> Option<f32> {
+    let lower = model.trim().to_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    let is_fixed = name.contains("claude")
+        || ["gpt-5", "o1", "o3", "o4"]
+            .iter()
+            .any(|family| name.starts_with(family))
+        || fixed_temperature_models()
+            .lock()
+            .map_or(false, |models| models.contains(&lower));
+    (!is_fixed).then_some(SHARPEN_TEMPERATURE)
+}
+
+fn remember_fixed_temperature(model: &str) {
+    if let Ok(mut models) = fixed_temperature_models().lock() {
+        models.insert(model.trim().to_lowercase());
+    }
+}
+
+static SHARED_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+/// One client for the whole app: it keeps connections open, so the next prompt skips the
+/// TCP and TLS handshake. It has no default timeout, every request sets its own.
+pub fn shared_http_client() -> Result<reqwest::Client, ProviderError> {
+    if let Some(client) = SHARED_HTTP_CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|e| ProviderError::Network(format!("Failed to build HTTP client: {e}")))?;
+    Ok(SHARED_HTTP_CLIENT.get_or_init(|| client).clone())
+}
+
 enum AttemptError {
     RateLimited(Duration),
     Unauthorized { status: u16, message: String },
@@ -208,10 +252,38 @@ impl ProviderClient {
             .build()
             .map_err(|e| ProviderError::Network(format!("Failed to build HTTP client: {e}")))?;
 
-        Ok(Self {
+        Ok(Self::with_http_client(config, http_client))
+    }
+
+    /// Uses an existing HTTP client, see `shared_http_client`.
+    pub fn with_http_client(config: ProviderConfig, http_client: reqwest::Client) -> Self {
+        Self {
             config,
             http_client,
-        })
+        }
+    }
+
+    async fn send_chat_request(
+        &self,
+        endpoint: &str,
+        headers: &HeaderMap,
+        payload: &ChatCompletionRequest,
+        timeout: Duration,
+    ) -> Result<reqwest::Response, AttemptError> {
+        self.http_client
+            .post(endpoint)
+            .timeout(timeout)
+            .headers(headers.clone())
+            .json(payload)
+            .send()
+            .await
+            .map_err(|e| {
+                AttemptError::Other(if e.is_timeout() {
+                    ProviderError::Timeout
+                } else {
+                    ProviderError::Network(e.to_string())
+                })
+            })
     }
 
     async fn execute_single_attempt(
@@ -240,31 +312,39 @@ impl ProviderClient {
         );
         headers.insert("X-Title", HeaderValue::from_static("Exord"));
 
-        let payload = ChatCompletionRequest {
+        let mut payload = ChatCompletionRequest {
             model: model.to_string(),
             messages: messages.to_vec(),
-            temperature: Some(0.2),
+            temperature: temperature_for(model),
         };
 
-        let res = match self
-            .http_client
-            .post(&endpoint)
-            .timeout(timeout)
-            .headers(headers)
-            .json(&payload)
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                if e.is_timeout() {
-                    return Err(AttemptError::Other(ProviderError::Timeout));
-                }
-                return Err(AttemptError::Other(ProviderError::Network(e.to_string())));
+        let started = Instant::now();
+        let mut res = self
+            .send_chat_request(&endpoint, &headers, &payload, timeout)
+            .await?;
+        let mut status = res.status().as_u16();
+
+        if status == 400 && payload.temperature.is_some() {
+            let body = res.text().await.unwrap_or_default();
+            if !body.to_lowercase().contains("temperature") {
+                return Err(AttemptError::Other(ProviderError::HttpError {
+                    status,
+                    message: extract_bounded_error_message(status, &body),
+                }));
             }
-        };
+            remember_fixed_temperature(model);
+            payload.temperature = None;
+            res = self
+                .send_chat_request(
+                    &endpoint,
+                    &headers,
+                    &payload,
+                    timeout.saturating_sub(started.elapsed()),
+                )
+                .await?;
+            status = res.status().as_u16();
+        }
 
-        let status = res.status().as_u16();
         if status == 429 {
             let cooldown = parse_retry_after(res.headers());
             return Err(AttemptError::RateLimited(cooldown));
@@ -714,13 +794,26 @@ pub async fn complete_prompt_with_provider_failover(
     messages: Vec<ChatMessage>,
     timeout: Duration,
 ) -> Result<SharpenResponse, ProviderError> {
+    let http_client = reqwest::Client::builder()
+        .build()
+        .map_err(|e| ProviderError::Network(format!("Failed to build HTTP client: {e}")))?;
+    complete_prompt_with_provider_failover_using(&http_client, targets, messages, timeout).await
+}
+
+/// Same as `complete_prompt_with_provider_failover`, over an existing HTTP client.
+pub async fn complete_prompt_with_provider_failover_using(
+    http_client: &reqwest::Client,
+    targets: &[FailoverProviderTarget],
+    messages: Vec<ChatMessage>,
+    timeout: Duration,
+) -> Result<SharpenResponse, ProviderError> {
     let capped = &targets[..targets.len().min(MAX_FAILOVER_TARGETS)];
     let overall = timeout
         .saturating_mul(FAILOVER_BUDGET_MULTIPLIER)
         .max(Duration::from_millis(500));
     match tokio::time::timeout(
         overall,
-        complete_with_failover_targets(capped, messages, timeout),
+        complete_with_failover_targets(http_client, capped, messages, timeout),
     )
     .await
     {
@@ -730,6 +823,7 @@ pub async fn complete_prompt_with_provider_failover(
 }
 
 async fn complete_with_failover_targets(
+    http_client: &reqwest::Client,
     targets: &[FailoverProviderTarget],
     messages: Vec<ChatMessage>,
     timeout: Duration,
@@ -748,16 +842,7 @@ async fn complete_with_failover_targets(
             fallback_model: target.fallback_model.clone(),
             timeout,
         };
-        let client = match ProviderClient::new(config) {
-            Ok(c) => c,
-            Err(e) => {
-                if first_meaningful_error.is_none() {
-                    first_meaningful_error = Some(e.clone());
-                }
-                last_error = Some(e);
-                continue;
-            }
-        };
+        let client = ProviderClient::with_http_client(config, http_client.clone());
 
         match client
             .complete_prompt_with_managed_pool(messages.clone(), &target.keys)
@@ -813,8 +898,7 @@ pub async fn validate_provider_connection(
     if let Some(key) = api_key {
         let trimmed = key.trim();
         if !trimmed.is_empty() {
-            let auth_header = Zeroizing::new(format!("Bearer {trimmed}"));
-            req = req.header("Authorization", auth_header.as_str());
+            req = crate::provider::models::with_auth_headers(req, base_url, trimmed);
         }
     }
 

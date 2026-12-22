@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { AppSettings } from "../../types/settings";
 import { invoke } from "@tauri-apps/api/core";
 import { SectionHeader } from "./primitives";
+import { DailyUseGroup } from "./DailyUseGroup";
 import { TRIGGER_COMMAND, useCapabilities } from "../../utils/capabilities";
 
 interface ShortcutSectionProps {
   settings: AppSettings;
   onApplyShortcut: (shortcut: string) => Promise<void>;
+  onChange: (updated: Partial<AppSettings>) => void;
 }
 
 const DEFAULT_SHORTCUT = "Ctrl+Shift+Space";
@@ -22,6 +24,7 @@ const ARROW_DISPLAY: Record<string, string> = {
 export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
   settings,
   onApplyShortcut,
+  onChange,
 }) => {
   const { t } = useTranslation();
   const capabilities = useCapabilities();
@@ -256,6 +259,7 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
             </span>
           )}
         </div>
+        <DailyUseGroup settings={settings} onChange={onChange} />
       </section>
     );
   }
@@ -352,6 +356,8 @@ export const ShortcutSection: React.FC<ShortcutSectionProps> = ({
           </button>
         )}
       </div>
+
+      <DailyUseGroup settings={settings} onChange={onChange} />
     </section>
   );
 };

@@ -8,6 +8,28 @@ export interface PromptCandidate {
   prompt: string;
 }
 
+/** What the model assumed or could not check. */
+export interface PromptInsights {
+  assumptions: string[];
+  unverified: string[];
+  notes: string;
+}
+
+/** A finished result kept in memory until Exord quits. Never written to disk. */
+export interface RecentResult {
+  id: number;
+  createdAt: number;
+  original: string;
+  refined: string;
+  masked: string;
+  alreadyGood: boolean;
+  insights: PromptInsights;
+  redaction: RedactionSummary | null;
+  riskFlags: string[];
+  files: string[];
+  projectName: string | null;
+}
+
 export interface SharpenResponse {
   detected_language: string;
   input_kind: string;

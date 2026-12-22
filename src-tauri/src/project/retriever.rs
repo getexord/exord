@@ -1,6 +1,7 @@
 use crate::project::scanner::{
     is_hard_excluded, is_rel_path_hard_excluded, is_safe_repo_file, redact_secrets,
 };
+use crate::project::terms::{is_polish_stop_word, search_terms};
 use regex::Regex;
 use std::collections::HashSet;
 use std::fs;
@@ -42,11 +43,6 @@ fn get_stop_words() -> &'static HashSet<&'static str> {
             "what", "when", "where", "why", "who", "should", "would", "could", "have", "has",
             "had", "not", "but", "all", "any", "some", "my", "your", "their", "our", "please",
             "make", "add", "fix", "update", "change", "refactor", "create", "write", "check",
-            // Polish common words
-            "w", "i", "z", "na", "do", "o", "dla", "ze", "po", "od", "jak", "co", "to", "nie",
-            "tak", "ale", "czy", "za", "lub", "albo", "oraz", "jest", "sa", "są", "będzie",
-            "być", "mieć", "ten", "ta", "te", "to", "tam", "tu", "tutaj", "jako", "przy", "pod",
-            "nad", "przez", "proszę", "dodaj", "napraw", "zmień", "stwórz", "napisz",
         ]
         .into_iter()
         .collect()
@@ -87,11 +83,14 @@ pub fn extract_prompt_keywords(prompt: &str) -> Vec<String> {
     }
 
     // 3. General technical words (length >= 3, not in stop words)
-    let word_re = Regex::new(r"[a-zA-Z0-9_]{3,}").expect("valid regex");
+    let word_re = Regex::new(r"[\p{L}\p{N}_]{3,}").expect("valid regex");
     for m in word_re.find_iter(prompt) {
         let val = m.as_str();
         let lower = val.to_lowercase();
-        if !stop_words.contains(lower.as_str()) && !seen.contains(&lower) {
+        if !stop_words.contains(lower.as_str())
+            && !is_polish_stop_word(&lower)
+            && !seen.contains(&lower)
+        {
             seen.insert(lower);
             keywords.push(val.to_string());
         }
@@ -371,7 +370,7 @@ pub fn retrieve_project_code_context(
     let root = Path::new(root_path);
 
     let explicit_mentions = extract_explicit_file_mentions(prompt);
-    let keywords = extract_prompt_keywords(prompt);
+    let keywords = search_terms(prompt, &extract_prompt_keywords(prompt), start_prompt);
     let (top_files, matched_files_count, top_file_share) =
         search_relevant_files(root, &explicit_mentions, &keywords);
 
@@ -487,6 +486,25 @@ mod tests {
         assert!(keywords.contains(&"tokens".to_string()));
         assert!(!keywords.contains(&"to".to_string())); // Stop word
         assert!(!keywords.contains(&"in".to_string())); // Stop word
+    }
+
+    #[test]
+    fn test_polish_prompt_finds_english_code() {
+        let dir = std::env::temp_dir().join(format!("exord_retriever_pl_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/SaveButton.tsx"), "export const SaveButton = () => null;").unwrap();
+        fs::write(dir.join("src/server.ts"), "export const listen = () => null;").unwrap();
+
+        let ctx = retrieve_project_code_context(
+            dir.to_str().unwrap(),
+            "zmień wygląd przycisków",
+            "",
+            None,
+        );
+        assert_eq!(ctx.files_referenced, vec!["src/SaveButton.tsx".to_string()]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-export type ReleaseSectionKind = "added" | "fixed" | "other";
+export type ReleaseSectionKind = "added" | "changed" | "fixed" | "other";
 
 export interface ReleaseNoteSection {
   heading: string | null;
@@ -22,12 +22,16 @@ function classifyHeading(heading: string): ReleaseSectionKind {
     lower.includes("poprawiono") ||
     lower.includes("fixed") ||
     lower.includes("fix") ||
-    lower.includes("bug") ||
+    lower.includes("bug")
+  ) {
+    return "fixed";
+  }
+  if (
     lower.includes("zmieniono") ||
     lower.includes("changed") ||
     lower.includes("improved")
   ) {
-    return "fixed";
+    return "changed";
   }
   return "other";
 }

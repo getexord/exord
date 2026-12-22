@@ -5,7 +5,7 @@ use exord_lib::provider::client::{
 use exord_lib::provider::error::ProviderError;
 use exord_lib::provider::types::ChatMessage;
 use std::time::Duration;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn mock_openai_response(content: &str) -> serde_json::Value {
@@ -775,4 +775,70 @@ async fn test_failover_chain_has_overall_deadline() {
         complete_prompt_with_provider_failover(&targets, messages, Duration::from_millis(300)).await;
     assert!(matches!(res, Err(ProviderError::Timeout)));
     assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn test_temperature_is_dropped_when_the_model_refuses_it() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .and(body_partial_json(serde_json::json!({ "temperature": 0.2 })))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "error": { "message": "`temperature` is not supported with this model" }
+        })))
+        .expect(1)
+        .with_priority(1)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(mock_openai_response(VALID_SHARPEN_JSON)))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+
+    let client = ProviderClient::new(ProviderConfig {
+        base_url: mock_server.uri(),
+        primary_model: "vendor/fixed-temperature-test-model".to_string(),
+        fallback_model: None,
+        timeout: Duration::from_secs(5),
+    })
+    .unwrap();
+    let messages = vec![ChatMessage {
+        role: "user".to_string(),
+        content: "Fix auth".to_string(),
+    }];
+
+    // The refusal is remembered: the second prompt does not repeat the failing request.
+    client.complete_prompt(messages.clone(), "key").await.expect("retried without temperature");
+    client.complete_prompt(messages, "key").await.expect("sent without temperature");
+}
+
+#[tokio::test]
+async fn test_claude_and_openai_reasoning_models_get_no_temperature() {
+    for model in ["claude-opus-5-6", "anthropic/claude-sonnet-5.5", "gpt-5.2", "openai/o3-mini"] {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(mock_openai_response(VALID_SHARPEN_JSON)))
+            .mount(&mock_server)
+            .await;
+        let client = ProviderClient::new(ProviderConfig {
+            base_url: mock_server.uri(),
+            primary_model: model.to_string(),
+            fallback_model: None,
+            timeout: Duration::from_secs(5),
+        })
+        .unwrap();
+        let messages = vec![ChatMessage {
+            role: "user".to_string(),
+            content: "Fix auth".to_string(),
+        }];
+        client.complete_prompt(messages, "key").await.unwrap();
+
+        let requests = mock_server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 1, "{model}");
+        let body: serde_json::Value = requests[0].body_json().unwrap();
+        assert!(body.get("temperature").is_none(), "{model}");
+    }
 }

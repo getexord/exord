@@ -13,7 +13,7 @@ interface StatsSectionProps {
 }
 
 export const StatsSection: React.FC<StatsSectionProps> = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [stats, setStats] = useState<AppStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -180,10 +180,14 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
             </span>
             <div className="flex items-baseline gap-1 leading-tight mt-1">
               <span className="text-[22px] font-semibold font-mono tabular-nums text-[var(--text)]">
-                {loading ? "…" : stats?.avg_latency_ms || 0}
+                {loading
+                  ? "…"
+                  : ((stats?.avg_latency_ms || 0) / 1000).toLocaleString(i18n.language, {
+                      maximumFractionDigits: 1,
+                    })}
               </span>
               <span className="text-[11px] text-[var(--text-muted)] font-mono">
-                ms
+                s
               </span>
             </div>
           </div>
@@ -232,7 +236,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
           <div
             style={{ flex: trivialCount || (isAllZero ? 1 : 0) }}
             className="h-full rounded-full transition-all duration-[var(--dur-ui)]"
-            title={`Trivial: ${trivialCount}`}
+            title={`${t("settings.stats.complexity_trivial")}: ${trivialCount}`}
           >
             <div
               className="w-full h-full rounded-full"
@@ -242,7 +246,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
           <div
             style={{ flex: smallCount || (isAllZero ? 1 : 0) }}
             className="h-full rounded-full transition-all duration-[var(--dur-ui)]"
-            title={`Small: ${smallCount}`}
+            title={`${t("settings.stats.complexity_small")}: ${smallCount}`}
           >
             <div
               className="w-full h-full rounded-full"
@@ -252,7 +256,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
           <div
             style={{ flex: mediumCount || (isAllZero ? 1 : 0) }}
             className="h-full rounded-full transition-all duration-[var(--dur-ui)]"
-            title={`Medium: ${mediumCount}`}
+            title={`${t("settings.stats.complexity_medium")}: ${mediumCount}`}
           >
             <div
               className="w-full h-full rounded-full"
@@ -262,7 +266,7 @@ export const StatsSection: React.FC<StatsSectionProps> = () => {
           <div
             style={{ flex: largeCount || (isAllZero ? 1 : 0) }}
             className="h-full rounded-full transition-all duration-[var(--dur-ui)]"
-            title={`Large: ${largeCount}`}
+            title={`${t("settings.stats.complexity_large")}: ${largeCount}`}
           >
             <div
               className="w-full h-full rounded-full"

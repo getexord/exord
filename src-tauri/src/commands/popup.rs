@@ -17,6 +17,9 @@ pub struct PopupState {
     pub capture_timestamp: Mutex<u64>,
     pub capture_in_flight: AtomicBool,
     pub is_sharpening: AtomicBool,
+    /// The current capture should be improved at once. Cleared when a request starts, so
+    /// a reloaded popup does not send it again.
+    pub auto_sharpen: AtomicBool,
     pub active_run_id: AtomicU64,
     pub active_sharpen_cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
 }
@@ -158,7 +161,7 @@ pub async fn get_popup_context(
         selected_project_id: selected_project_id.clone(),
         available_projects,
         target_process,
-        auto_sharpen: false,
+        auto_sharpen: state.auto_sharpen.load(std::sync::atomic::Ordering::SeqCst),
         timestamp,
         auto_selected: selected_project_id.and(auto_selected),
     })
@@ -264,6 +267,9 @@ pub async fn show_popup(
         }
     }
 
+    state
+        .auto_sharpen
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -737,6 +743,7 @@ mod tests {
         assert_eq!(*state.capture_timestamp.lock().unwrap(), 0);
         assert!(!state.capture_in_flight.load(Ordering::SeqCst));
         assert!(!state.is_sharpening.load(Ordering::SeqCst));
+        assert!(!state.auto_sharpen.load(Ordering::SeqCst));
         assert_eq!(state.active_run_id.load(Ordering::SeqCst), 0);
     }
 }

@@ -8,6 +8,7 @@ pub mod security;
 pub mod shortcut;
 pub mod stats;
 pub mod storage;
+pub mod tray;
 
 use crate::platform::Platform as _;
 use tauri::{
@@ -73,12 +74,11 @@ pub(crate) fn trigger_popup_capture(app: &tauri::AppHandle) {
             .text;
 
         let app_for_proj = app_handle.clone();
-        let (available_projects, last_project_id) = tokio::task::spawn_blocking(move || {
+        let (available_projects, last_project_id, sharpen_on_trigger) = tokio::task::spawn_blocking(move || {
             let projects = crate::project::store::list_projects(&app_for_proj).unwrap_or_default();
-            let last = commands::settings::load_settings_sync(&app_for_proj)
-                .ok()
-                .and_then(|s| s.last_project_id);
-            (projects, last)
+            let settings = commands::settings::load_settings_sync(&app_for_proj).ok();
+            let sharpen = settings.as_ref().is_some_and(|s| s.sharpen_on_trigger);
+            (projects, settings.and_then(|s| s.last_project_id), sharpen)
         })
         .await
         .unwrap_or_default();
@@ -88,6 +88,8 @@ pub(crate) fn trigger_popup_capture(app: &tauri::AppHandle) {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
+        let auto_sharpen =
+            sharpen_on_trigger && text.as_deref().is_some_and(|t| !t.trim().is_empty());
         let mut selected_project_id = None;
         let mut auto_selected = None;
         if let Some(state) = app_handle.try_state::<commands::popup::PopupState>() {
@@ -100,6 +102,9 @@ pub(crate) fn trigger_popup_capture(app: &tauri::AppHandle) {
             if let Ok(mut lock) = state.captured_prompt.lock() {
                 *lock = text.clone();
             }
+            state
+                .auto_sharpen
+                .store(auto_sharpen, std::sync::atomic::Ordering::SeqCst);
             if let Ok(mut lock) = state.capture_timestamp.lock() {
                 *lock = timestamp;
             }
@@ -125,7 +130,7 @@ pub(crate) fn trigger_popup_capture(app: &tauri::AppHandle) {
             selected_project_id,
             available_projects,
             target_process,
-            auto_sharpen: false,
+            auto_sharpen,
             timestamp,
             auto_selected,
         };
@@ -165,6 +170,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args([commands::autostart::AUTOSTART_FLAG])
+                .build(),
+        )
+        .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
@@ -183,9 +193,9 @@ pub fn run() {
                 }
             }
 
-            let initial_shortcut = commands::settings::load_settings_sync(app.handle())
-                .map(|s| s.shortcut)
-                .unwrap_or_else(|_| crate::shortcut::DEFAULT_SHORTCUT.to_string());
+            let initial_settings =
+                commands::settings::load_settings_sync(app.handle()).unwrap_or_default();
+            let initial_shortcut = initial_settings.shortcut.clone();
             match crate::shortcut::register_custom_shortcut(app.handle(), &initial_shortcut) {
                 Ok(_normalized) => {
                     // Wayland: the shortcut goes through the desktop portal instead.
@@ -220,9 +230,22 @@ pub fn run() {
                 None::<&str>,
             )?;
             let sep1 = PredefinedMenuItem::separator(app)?;
-            let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
+            let language = initial_settings.language.as_str();
+            let settings = MenuItem::with_id(
+                app,
+                "settings",
+                tray::label(language, "settings"),
+                true,
+                None::<&str>,
+            )?;
             let sep2 = PredefinedMenuItem::separator(app)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Exord", true, None::<&str>)?;
+            let quit = MenuItem::with_id(
+                app,
+                "quit",
+                tray::label(language, "quit"),
+                true,
+                None::<&str>,
+            )?;
 
             let menu = Menu::with_items(app, &[&brand_header, &sep1, &settings, &sep2, &quit])?;
 
@@ -252,6 +275,12 @@ pub fn run() {
                 });
 
             let _ = tray_builder.icon(icon).build(app)?;
+            app.manage(tray::TrayItems { settings, quit });
+
+            // The window is created hidden, so a start with the system does not flash it.
+            if !std::env::args().any(|arg| arg == commands::autostart::AUTOSTART_FLAG) {
+                show_main_window(app.handle());
+            }
 
             Ok(())
         })
@@ -289,6 +318,8 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::update_global_shortcut,
+            commands::autostart::get_autostart,
+            commands::autostart::set_autostart,
             commands::provider::test_provider_connection,
             commands::provider::sharpen_prompt,
             commands::provider::preview_sharpen_payload,

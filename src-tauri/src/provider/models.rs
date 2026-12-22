@@ -34,6 +34,24 @@ impl From<reqwest::Error> for ModelListError {
     }
 }
 
+pub const ANTHROPIC_BASE_URL: &str = "https://api.anthropic.com/v1";
+
+/// Anthropic's chat endpoint accepts `Authorization: Bearer`, its own endpoints (such as
+/// `/models`) want `x-api-key` and a version header.
+pub(crate) fn with_auth_headers(
+    req: reqwest::RequestBuilder,
+    base_url: &str,
+    api_key: &str,
+) -> reqwest::RequestBuilder {
+    if base_url.trim_end_matches('/') == ANTHROPIC_BASE_URL {
+        req.header("x-api-key", api_key)
+            .header("anthropic-version", "2023-06-01")
+    } else {
+        let auth_header = zeroize::Zeroizing::new(format!("Bearer {api_key}"));
+        req.header("Authorization", auth_header.as_str())
+    }
+}
+
 pub fn get_provider_base_url(provider_id: &str, custom_url: &str) -> Result<String, ModelListError> {
     match provider_id {
         "openrouter" => Ok("https://openrouter.ai/api/v1".to_string()),
@@ -53,7 +71,7 @@ pub fn get_provider_base_url(provider_id: &str, custom_url: &str) -> Result<Stri
                 Ok(trimmed.to_string())
             }
         }
-        "anthropic" => Err(ModelListError::Unsupported),
+        "anthropic" => Ok(ANTHROPIC_BASE_URL.to_string()),
         _ => Err(ModelListError::Unsupported),
     }
 }
@@ -69,7 +87,7 @@ pub async fn fetch_models_from_url(
     if let Some(key) = api_key {
         let trimmed = key.trim();
         if !trimmed.is_empty() {
-            req = req.header("Authorization", format!("Bearer {trimmed}"));
+            req = with_auth_headers(req, base_url, trimmed);
         }
     }
 
@@ -124,10 +142,6 @@ pub async fn list_models(
     api_key: Option<String>,
     profile_id: Option<String>,
 ) -> Result<Vec<String>, ModelListError> {
-    if provider_id == "anthropic" {
-        return Err(ModelListError::Unsupported);
-    }
-
     let settings = crate::commands::settings::get_settings(app)
         .await
         .map_err(|e| ModelListError::Network(format!("Failed to read settings: {e}")))?;
@@ -314,8 +328,31 @@ mod tests {
             "https://my-proxy.com/v1"
         );
         assert_eq!(
-            get_provider_base_url("anthropic", ""),
+            get_provider_base_url("anthropic", "").unwrap(),
+            "https://api.anthropic.com/v1"
+        );
+        assert_eq!(
+            get_provider_base_url("unknown", ""),
             Err(ModelListError::Unsupported)
         );
+    }
+
+    #[test]
+    fn test_auth_headers_follow_the_endpoint() {
+        let client = reqwest::Client::new();
+        let build = |base: &str| {
+            with_auth_headers(client.get(format!("{base}/models")), base, "k")
+                .build()
+                .unwrap()
+        };
+
+        let anthropic = build(ANTHROPIC_BASE_URL);
+        assert_eq!(anthropic.headers()["x-api-key"], "k");
+        assert!(anthropic.headers().contains_key("anthropic-version"));
+        assert!(!anthropic.headers().contains_key("authorization"));
+
+        let other = build("https://api.openai.com/v1");
+        assert_eq!(other.headers()["authorization"], "Bearer k");
+        assert!(!other.headers().contains_key("x-api-key"));
     }
 }

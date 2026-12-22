@@ -81,6 +81,14 @@ const sameSettings = (a: AppSettings, b: AppSettings | null): boolean => {
   return [...keys].every((key) => (a[key] || null) === (b[key] || null));
 };
 
+/** The part of the settings that belongs to the active provider. */
+const providerFields = (from: AppSettings) => ({
+  provider: from.provider,
+  custom_url: from.custom_url,
+  model_id: from.model_id,
+  fallback_model_id: from.fallback_model_id,
+});
+
 export default function App(): React.ReactElement {
   const { t, i18n } = useTranslation();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -346,7 +354,7 @@ export default function App(): React.ReactElement {
   const handleDevTestUpdate = () => {
     const fake = {
       version: "0.1.2",
-      body: "### Added\n- Dev preview of the update notice\n- Sample `inline code` in a release note\n### Fixed\n- Sample fix shown in the release notes",
+      body: "### Added\n- Dev preview of the update notice\n- Sample `inline code` in a release note\n### Changed\n- Sample change shown in the release notes\n### Fixed\n- Sample fix shown in the release notes",
       devPreview: true,
       // Never called: handleInstallUpdate runs the dev simulation for preview updates.
       downloadAndInstall: async () => {},
@@ -606,7 +614,10 @@ export default function App(): React.ReactElement {
     });
   };
 
-  const handleUpdate = (updated: Partial<AppSettings>) => {
+  const handleUpdate = (
+    updated: Partial<AppSettings>,
+    onSaveFailed?: () => void
+  ) => {
     const current = settingsRef.current;
     if (!current) return;
     const next: AppSettings = { ...current, ...updated };
@@ -627,6 +638,7 @@ export default function App(): React.ReactElement {
       })
       .catch(() => {
         if (!pendingSettingsRef.current) {
+          onSaveFailed?.();
           showSaveStatus("error", 3000);
         }
       });
@@ -643,9 +655,30 @@ export default function App(): React.ReactElement {
     showSaveStatus("saved", 2000);
   };
 
-  // The baseline lives in a ref, so re-render to update the save bar.
-  const commitBaseline = (committed: AppSettings) => {
-    initialSettingsRef.current = { ...committed };
+  // Only the provider fields: other unsaved changes keep their save bar.
+  const commitProviderBaseline = (committed: AppSettings) => {
+    if (!initialSettingsRef.current) return;
+    initialSettingsRef.current = {
+      ...initialSettingsRef.current,
+      ...providerFields(committed),
+    };
+  };
+
+  // Changes on the provider list are saved at once and cannot be discarded, so
+  // the save bar must not flash while they are on their way to the disk. It
+  // comes back when saving fails.
+  const handleProviderUpdate = (updated: Partial<AppSettings>) => {
+    const current = settingsRef.current;
+    const saved = initialSettingsRef.current;
+    if (!current || !saved) return;
+    commitProviderBaseline({ ...current, ...updated });
+    handleUpdate(updated, () => commitProviderBaseline(saved));
+  };
+
+  const handleProviderSaved = (committed?: AppSettings) => {
+    if (!committed) return;
+    commitProviderBaseline(committed);
+    // The baseline lives in a ref, so re-render to update the save bar.
     setSettings((prev) => (prev ? { ...prev } : prev));
   };
 
@@ -757,7 +790,7 @@ export default function App(): React.ReactElement {
               hasProject={(projectCount ?? 0) > 0}
               hasTestedShortcut={hasTestedShortcut}
               hideMascot={Boolean(settings.hide_mascot)}
-              shortcut="Ctrl+Shift+Space"
+              shortcut={settings.shortcut || "Ctrl+Shift+Space"}
               language={settings.language === "pl" ? "pl" : "en"}
               onChangeLanguage={handleQuickStartLanguageChange}
               onChooseProvider={handleChooseQuickStartProvider}
@@ -769,12 +802,8 @@ export default function App(): React.ReactElement {
           <ProviderSection
             modalOnly
             settings={settings}
-            onChange={handleUpdate}
-            onSave={(committed) => {
-              if (committed) {
-                commitBaseline(committed);
-              }
-            }}
+            onChange={handleProviderUpdate}
+            onSave={handleProviderSaved}
             onProfilesCountChange={handleProfilesCountChange}
             quickStartRequest={quickStartProviderRequest}
             onQuickStartHandled={handleQuickStartHandled}
@@ -839,12 +868,8 @@ export default function App(): React.ReactElement {
           {activeNav === "provider" && (
             <ProviderSection
               settings={settings}
-              onChange={handleUpdate}
-              onSave={(committed) => {
-                if (committed) {
-                  commitBaseline(committed);
-                }
-              }}
+              onChange={handleProviderUpdate}
+              onSave={handleProviderSaved}
               onProfilesCountChange={handleProfilesCountChange}
               quickStartRequest={quickStartProviderRequest}
               onQuickStartHandled={handleQuickStartHandled}
@@ -854,6 +879,7 @@ export default function App(): React.ReactElement {
             <ShortcutSection
               settings={settings}
               onApplyShortcut={handleApplyShortcut}
+              onChange={handleUpdate}
             />
           )}
           {activeNav === "appearance" && (
@@ -939,6 +965,7 @@ export default function App(): React.ReactElement {
         <ReleaseNotesModal
           version={availableUpdate.version}
           body={availableUpdate.body}
+          hideMascot={Boolean(settings.hide_mascot)}
           hasInstallableUpdate
           isInstalling={isInstallingUpdate}
           progress={updateProgress}

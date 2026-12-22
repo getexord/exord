@@ -2,16 +2,16 @@
 
 **Sharper prompts with local project context.**
 
-Exord (`v0.1.3`, Beta 0.1) is a lightweight desktop tool (Tauri 2, Rust, React) for developers who work with AI coding agents such as Claude Code, Cursor, Cline, OpenCode, and Windsurf. Select a rough prompt in any window, press `Ctrl + Shift + Space`, review a grounded rewrite alongside your repository's real files and conventions, and apply it in place.
+Exord (`v0.1.4`, Beta 0.1) is a lightweight desktop tool (Tauri 2, Rust, React) for developers who work with AI coding agents such as Claude Code, Cursor, Cline, OpenCode, and Windsurf. Select a rough prompt in any window, press `Ctrl + Shift + Space`, review a grounded rewrite alongside your repository's real files and conventions, and apply it in place.
 
 - Website: [https://getexord.xyz](https://getexord.xyz)
 - Repository: [https://github.com/getexord/exord](https://github.com/getexord/exord)
 
-## Key Features (`v0.1.3` / Beta 0.1)
+## Key Features (`v0.1.4` / Beta 0.1)
 
-- **Anywhere Hotkey & Floating Popup:** Select text in your editor, terminal, or browser, press `Ctrl + Shift + Space` (customizable), inspect the diff, and paste back or copy safely.
+- **Anywhere Hotkey & Floating Popup:** Select text in your editor, terminal, or browser, press `Ctrl + Shift + Space` (customizable), review and edit the result, and paste it back or copy it. Optionally Exord improves the text right after the shortcut and starts with the system.
 - **Local Project Context:** Index any number of local repositories to generate structured Start Prompts (preserving protected custom rules and domain glossaries) and retrieve relevant code snippets automatically.
-- **Bring Your Own Key (BYOK) & Local Models:** Configure as many provider profiles and API keys per provider as you need (no limits) for OpenRouter, OpenAI, Google Gemini, Groq, Mistral, DeepSeek, Together, custom OpenAI-compatible endpoints, or local servers (Ollama, LM Studio) with no API key required.
+- **Bring Your Own Key (BYOK) & Local Models:** Configure as many provider profiles and API keys per provider as you need (no limits) for OpenRouter, OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together, custom OpenAI-compatible endpoints, or local servers (Ollama, LM Studio) with no API key required.
 - **Privacy & Ephemeral Redaction:** Zero telemetry and zero calls to Exord servers. API keys live exclusively in your OS credential store. `.env` and key files are hard-excluded from scanning, while credentials, tokens, payment card numbers (Luhn check), high-entropy secrets, emails, IPs, and user home paths are masked locally before outbound calls and rehydrated afterward. The new **Privacy** tab adds `Keep placeholders when pasting back` (off by default): when on, the improved prompt is pasted with placeholders such as `[API_KEY_1]` instead of the original values; the popup also offers this per prompt whenever something was masked.
 - **Bilingual, Theme-Aware & Glass Surfaces:** Full English and Polish interface with warm white light and near-black dark themes with gold accents, plus an optional **Glass surfaces** visual mode (disabled by default on fresh installs).
 - **Signed Auto-Updates:** Checks GitHub Releases (`github.com/getexord/exord`) for signed updates (`latest.json` + minisign signature).
